@@ -51,8 +51,10 @@ visitors keep the stale cached file indefinitely.
    sudo apt-get update && sudo apt-get install -y \
      python3-venv python3-pip \
      libpango-1.0-0 libpangocairo-1.0-0 libharfbuzz-subset0 \
-     libgdk-pixbuf2.0-0 libffi-dev
+     libgdk-pixbuf-2.0-0 libffi-dev
    ```
+   (On older Ubuntu/Debian releases this package is named
+   `libgdk-pixbuf2.0-0` instead — try that if the above 404s.)
 3. Clone this repo, create the venv, install requirements (see above).
 4. Run it under a process supervisor so it survives reboots/crashes —
    simplest is a systemd unit:
