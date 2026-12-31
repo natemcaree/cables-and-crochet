@@ -1,0 +1,32 @@
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+*.log
+
+# Local test/debug artifacts generated while developing the print pipeline —
+# never part of the shipped app.
+*.pdf
+*.jpg
+*.jpeg
+*.png
+bisect*.html
+canvas_*.html
+canvas_only*.html
+clean_test*.html
+cli_test.html
+debug_*.html
+isolate_*.html
+overview_debug.html
+overview_minimal*.html
+ovn*.html
+ov*.html
+pagedjs*.html
+pagedjs.js
+rendered_cover.html
+strip_gridfix.html
+whitespace_fix_test.html
+
+# Unused abandoned experiment (paged.js CLI) — WeasyPrint is what ships.
+package.json
+package-lock.json

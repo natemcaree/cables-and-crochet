@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Pattern Studio — Local Pattern Page Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@400;600;700&family=Merriweather:wght@300;400;700&family=Lato:wght@300;400;700&family=Montserrat:wght@400;600;800&family=Caveat:wght@600;700&family=Pacifico&family=Quicksand:wght@400;600;700&family=Oswald:wght@400;600&family=EB+Garamond:wght@400;600&family=Courier+Prime&family=Cormorant+Garamond:wght@500;700&family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css?v=20261233g">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">🧶 Pattern Studio</div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="style" class="tab-btn active">1 · Style</button>
+    <button data-tab="content" class="tab-btn">2 · Content</button>
+    <button data-tab="images" class="tab-btn">3 · Images</button>
+    <button data-tab="export" class="tab-btn">4 · Export</button>
+  </nav>
+  <div class="actions">
+    <button class="btn primary" id="btnGuideMe">✨ Guide Me</button>
+    <select id="sampleSelect">
+      <option value="">Load sample…</option>
+      <option value="twisted">Twisted Stories Hat</option>
+      <option value="pecan">Pecan Grove Beanie</option>
+      <option value="blank">Blank pattern</option>
+    </select>
+    <span id="saveStatus">saved</span>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="sidebar" id="sidebar"><!-- filled per-tab by app.js --></aside>
+
+  <main class="canvas-wrap">
+    <div class="canvas-scale-wrap" id="canvasScaleWrap">
+      <div class="canvas-stage" id="canvasStage">
+        <div class="canvas" id="canvas"></div>
+        <div class="guides" id="guides"></div>
+        <div class="imglayer" id="imglayer"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="modal-overlay" id="guideOverlay" style="display:none;">
+  <div class="modal-box" id="guideBox"></div>
+</div>
+
+<input type="file" id="fileImport" accept="application/json" style="display:none">
+<input type="file" id="imageUpload" accept="image/*" style="display:none" multiple>
+<input type="file" id="guideHeroUpload" accept="image/*" style="display:none">
+
+<script src="presets.js?v=20261231c"></script>
+<script src="colorpicker.js?v=20261231d"></script>
+<script src="app.js?v=20261233n"></script>
+</body>
+</html>
