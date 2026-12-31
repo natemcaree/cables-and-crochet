@@ -56,10 +56,16 @@ visitors keep the stale cached file indefinitely.
    (On older Ubuntu/Debian releases this package is named
    `libgdk-pixbuf2.0-0` instead — try that if the above 404s.)
 3. Clone this repo, create the venv, install requirements (see above).
-4. Run it under a process supervisor so it survives reboots/crashes —
-   simplest is a systemd unit:
-   ```ini
-   # /etc/systemd/system/patternstudio.service
+4. Run it as a **user-level** systemd service (as the deploy user, not
+   root) so it can be restarted without `sudo` — important for step 5's
+   CI deploys, since giving a CI-controlled account passwordless root via
+   `sudo` is a bigger blast radius than it needs to be:
+   ```bash
+   loginctl enable-linger deployuser   # keep it running after SSH disconnects
+   su - deployuser
+   export XDG_RUNTIME_DIR=/run/user/$(id -u)   # needed outside a full login session
+   mkdir -p ~/.config/systemd/user
+   cat > ~/.config/systemd/user/patternstudio.service << 'EOF'
    [Unit]
    Description=Pattern Studio
    After=network.target
@@ -69,13 +75,13 @@ visitors keep the stale cached file indefinitely.
    Environment=PORT=8765
    ExecStart=/opt/PatternMaker/.venv/bin/python3 server.py
    Restart=always
-   User=www-data
 
    [Install]
-   WantedBy=multi-user.target
-   ```
-   ```bash
-   sudo systemctl enable --now patternstudio
+   WantedBy=default.target
+   EOF
+   systemctl --user daemon-reload
+   systemctl --user enable --now patternstudio
+   systemctl --user status patternstudio   # should say "active (running)"
    ```
 5. Put it behind Nginx (or Caddy) for TLS + a real domain, and let that
    reverse proxy add `gzip`/`brotli` compression — the Python server itself
@@ -102,9 +108,12 @@ only the systemd `Environment=` line (and your reverse proxy) differ.
 push to `main` (or on-demand via the Actions tab → "Run workflow").
 
 It runs: `git fetch && git reset --hard origin/main` → `pip install -r
-requirements.txt` → `systemctl restart patternstudio`, so the server's repo
-checkout must be a clean clone of this repo with `.venv` already created
-once (step 3 above) and the systemd unit already installed (step 4 above).
+requirements.txt` → `systemctl --user restart patternstudio`, so the
+server's repo checkout must be a clean clone of this repo with `.venv`
+already created once (step 3 above) and the user-level systemd service
+already installed (step 4 above). Deliberately uses `systemctl --user`
+rather than `sudo systemctl` — no `sudo`/root privileges are needed or
+granted to the CI-controlled deploy account at all.
 
 **One-time setup after the new server exists:**
 
@@ -114,13 +123,7 @@ once (step 3 above) and the systemd unit already installed (step 4 above).
    ```
 2. On the server, append `deploy_key.pub` to the deploy user's
    `~/.ssh/authorized_keys`.
-3. Let that deploy user restart the service without a password prompt
-   (needed since the Action runs non-interactively):
-   ```bash
-   echo "deployuser ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart patternstudio, /usr/bin/systemctl is-active patternstudio" \
-     | sudo tee /etc/sudoers.d/patternstudio-deploy
-   ```
-4. In the GitHub repo → Settings → Secrets and variables → Actions, add:
+3. In the GitHub repo → Settings → Secrets and variables → Actions, add:
    - `DEPLOY_HOST` — the server's IP or domain
    - `DEPLOY_USER` — the deploy user (e.g. `deployuser`, not `root`)
    - `DEPLOY_SSH_KEY` — the **private** key contents (`deploy_key`, not `.pub`)
