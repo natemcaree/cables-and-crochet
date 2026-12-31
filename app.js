@@ -18,8 +18,11 @@ let selectedImageId = null;
 let collapsedBlocks = new Set();
 // Which sidebar groups (Style/Content/Images/Export panel sections) are
 // collapsed, keyed by group-label text — pure UI convenience, resets per
-// session, not part of saved pattern state.
+// session, not part of saved pattern state. Every group starts collapsed
+// the first time it's seen (seenGroups tracks that so re-renders don't
+// keep forcing it back closed after the user opens it).
 let collapsedGroups = new Set();
+let seenGroups = new Set();
 
 function ensureDefaults(){
   // backfill fields for states saved before new features existed
@@ -98,6 +101,10 @@ function wireGroupCollapse(){
     const label = group.querySelector(".group-label");
     if(!label) return;
     const key = label.textContent.trim();
+    if(!seenGroups.has(key)){
+      seenGroups.add(key);
+      collapsedGroups.add(key); // default: every group starts collapsed
+    }
     group.classList.toggle("collapsed", collapsedGroups.has(key));
     label.onclick = () => {
       if(collapsedGroups.has(key)) collapsedGroups.delete(key); else collapsedGroups.add(key);

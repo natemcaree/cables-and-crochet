@@ -94,6 +94,39 @@ visitors keep the stale cached file indefinitely.
 environment, so no code changes are needed between local dev and the VPS —
 only the systemd `Environment=` line (and your reverse proxy) differ.
 
+## Continuous deployment (GitHub Actions)
+
+`.github/workflows/deploy.yml` SSHes into the server and redeploys on every
+push to `main` (or on-demand via the Actions tab → "Run workflow").
+
+It runs: `git fetch && git reset --hard origin/main` → `pip install -r
+requirements.txt` → `systemctl restart patternstudio`, so the server's repo
+checkout must be a clean clone of this repo with `.venv` already created
+once (step 3 above) and the systemd unit already installed (step 4 above).
+
+**One-time setup after the new server exists:**
+
+1. Generate a dedicated deploy key (don't reuse your personal key):
+   ```bash
+   ssh-keygen -t ed25519 -f deploy_key -N "" -C "patternstudio-deploy"
+   ```
+2. On the server, append `deploy_key.pub` to the deploy user's
+   `~/.ssh/authorized_keys`.
+3. Let that deploy user restart the service without a password prompt
+   (needed since the Action runs non-interactively):
+   ```bash
+   echo "deployuser ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart patternstudio, /usr/bin/systemctl is-active patternstudio" \
+     | sudo tee /etc/sudoers.d/patternstudio-deploy
+   ```
+4. In the GitHub repo → Settings → Secrets and variables → Actions, add:
+   - `DEPLOY_HOST` — the server's IP or domain
+   - `DEPLOY_USER` — the deploy user (e.g. `deployuser`, not `root`)
+   - `DEPLOY_SSH_KEY` — the **private** key contents (`deploy_key`, not `.pub`)
+   - `DEPLOY_PATH` — the repo's path on the server, e.g. `/opt/PatternMaker`
+   - `DEPLOY_PORT` — optional, only if SSH isn't on port 22
+
+Once those 5 secrets exist, every push to `main` auto-deploys.
+
 ## Known limitations / things to verify after deploying
 
 - WeasyPrint needs system font packages installed for the Google Fonts
