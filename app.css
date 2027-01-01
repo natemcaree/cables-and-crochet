@@ -1266,6 +1266,13 @@ body.sim-print-measure .block-tag{
   .canvas{box-shadow:none !important;margin:0 auto !important;}
   .content-block{border-left:none !important;}
   .block-tag{display:none !important;}
+  /* The abbrev column-picker's BUTTONS already matched [data-action]
+     below and got hidden, but their WRAPPER divs (.abbrev-toolbar,
+     .abbrev-col-picker) don't carry data-action themselves, so they were
+     left behind as an empty bordered/padded box with nothing inside --
+     rendering as a tiny stray dot/box artifact right under every
+     Abbreviations heading in print/export. Hide the whole toolbar. */
+  .abbrev-toolbar{display:none !important;}
   /* Collapse is an editor-only scroll convenience — printed output must
      always show everything regardless of collapsed state, and the new
      "stand out" heading bar styling is an editor affordance only; print
