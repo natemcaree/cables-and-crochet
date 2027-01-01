@@ -3521,14 +3521,12 @@ function renderGuideStep(){
       <p class="hint" style="margin-bottom:20px;">Your pattern page is ready with your choices applied. You can fine-tune any of this later in the Style, Content, and Images tabs.</p>`;
   }
 
-  // The wizard starts as a small, unintimidating box, but the info/sections
-  // steps can accumulate a lot of rows very quickly — keep it small until
-  // there's enough content that the cramped width is the actual bottleneck,
-  // then switch to a bigger, more workable size for just those steps.
-  const rowCount = key === "info" ? (state.content.info||[]).length
-    : key === "sections" ? (state.content.blocks||[]).filter(b=>b.type==="section"||b.type==="text").length
-    : 0;
-  box.classList.toggle("guide-box-wide", rowCount > 2);
+  // Used to start small and only switch to the wider size once enough
+  // rows piled up (info/sections steps) — per user feedback, growing/
+  // resizing mid-flow as you add sections felt unstable ("gets wider or
+  // bigger"). Now just always wide, so it reads easily from the very
+  // first step instead of changing size underneath you as you work.
+  box.classList.add("guide-box-wide");
 
   box.innerHTML = `
     <div class="guide-progress">${key==='done' ? '' : dots}</div>
