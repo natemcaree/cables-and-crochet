@@ -128,6 +128,42 @@ function openAbbrevPicker(anchorBtn, blkIdx, onDone){
 }
 const PAGE_MARGIN_IN = 0.6;
 const DPI = 96;
+// "PDF export failed: Attempting to parse an unsupported color function
+// 'color'" -- html2canvas (vendored, v1.4.1, predates CSS Color 4) can't
+// parse the modern color-mix() function used in app.css for a handful of
+// box/section style variants (glow's shadow, washi's tape background,
+// pills/tint backgrounds) -- it throws instead of falling back, killing
+// the WHOLE export the moment any page uses one of those styles (which
+// the zany randomizer can pick). Pre-compute each mix as a plain rgba()
+// string in JS instead and expose it as its own CSS custom property
+// (set alongside --accent in applyDesign()) so app.css's rules reference
+// a var() that's already a plain rgba() by the time html2canvas reads
+// it -- same visual result, nothing left for an old color parser to trip
+// over. hex must be a 3/6-digit #hex string (state.design.accentColor's
+// own format); mixPct is how much of hex to mix in (CSS color-mix's own
+// convention), target is either "transparent" or a hex/white string.
+function mixColorToRgba(hex, mixPct, target){
+  const h = (hex || "#a9644a").replace("#", "");
+  const full = h.length === 3 ? h.split("").map(c => c + c).join("") : h;
+  const r1 = parseInt(full.substr(0, 2), 16) || 0;
+  const g1 = parseInt(full.substr(2, 2), 16) || 0;
+  const b1 = parseInt(full.substr(4, 2), 16) || 0;
+  let r2 = 255, g2 = 255, b2 = 255, a2 = 1;
+  if(target === "transparent"){ a2 = 0; }
+  else if(target && target !== "white" && target !== "#fff"){
+    const th = target.replace("#", "");
+    const tfull = th.length === 3 ? th.split("").map(c => c + c).join("") : th;
+    r2 = parseInt(tfull.substr(0, 2), 16) || 0;
+    g2 = parseInt(tfull.substr(2, 2), 16) || 0;
+    b2 = parseInt(tfull.substr(4, 2), 16) || 0;
+  }
+  const p = mixPct / 100;
+  const r = Math.round(r1 * p + r2 * (1 - p));
+  const g = Math.round(g1 * p + g2 * (1 - p));
+  const b = Math.round(b1 * p + b2 * (1 - p));
+  const a = (1 * p + a2 * (1 - p));
+  return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
+}
 // Internal top/bottom breathing room inside every non-cover page-box, so a
 // block that starts a fresh page never sits flush against the page's own
 // edge (previously: a new page's FIRST block got zero clearance at all,
@@ -1573,67 +1609,30 @@ function setChartImageGlobal(blkIdx, file, onDone){
 // "add photo" button and the Guide wizard's per-section "add photo" button
 // both attach a photo near/for a specific section/text block.
 //
-// Defaults to mode:"overlay" (pop-out/free-floating), matching the same
-// call made for the main Images-tab upload flow (see its own comment) —
-// per explicit user feedback, popped-out/free images being the default
-// is the right call: it's immediately visible wherever it lands, rather
-// than silently wrapped into a specific paragraph's text flow where it's
-// easy to not notice at all. Positioned near the section it was added
-// from (not some generic corner), using the section's current on-canvas
-// position — same placement math as the existing "pop out" conversion
-// for an inline image going free (see the "free" inline-toolbar action).
-// A user who genuinely wants text-wrap can still switch an image to
-// Inline via the Images tab detail panel.
+// Defaults to mode:"inline" (wraps into the section's own text flow).
+// Used to default to "overlay" (pop-out/free-floating) on the theory that
+// it's immediately visible wherever it lands -- but overlay photos don't
+// reserve any space in the page's real document flow, so no amount of
+// position-math tuning could stop them from occasionally overlapping
+// whatever text comes right before or after their anchor once the page
+// reflows (confirmed repeatedly: a photo "below the text" at attach time
+// could still end up overlapping the NEXT section after a reflow/export,
+// since nothing pushes that next section down to make room for it).
+// Inline mode sidesteps the whole bug category: the image becomes part
+// of the same real text flow as everything else, so the browser's own
+// layout engine keeps it from ever overlapping neighboring content --
+// "this is not working great" (overlay) for "just make photos go inline".
+// A user who wants the old free-floating behavior can still switch an
+// image to Overlay via the Images tab detail panel.
 function attachInlinePhoto(blk, file, onDone){
   if(!blk || !file) return;
   const reader = new FileReader();
   reader.onload = () => {
     if(!state.images) state.images = [];
-    const blkEl = document.getElementById("block-" + blk.id);
-    const canvasEl = document.getElementById("canvas");
-    let x = 80, y = 80;
-    if(blkEl && canvasEl){
-      // "when I add a photo in the wizard... it shows up in a random
-      // place" -- getBoundingClientRect() is VIEWPORT-relative (depends
-      // on current scroll position). The Guide wizard is a modal sitting
-      // on top of the main canvas, which is a SEPARATE scrollable
-      // surface the user isn't looking at or controlling while in the
-      // wizard -- its scroll position at that moment is arbitrary, so a
-      // viewport-relative position came out looking random. offsetTop/
-      // offsetLeft (walked up the offsetParent chain to the canvas) are
-      // scroll-INDEPENDENT document-flow positions, so this now lands in
-      // the same place whether called from the main canvas or the
-      // wizard, regardless of either one's current scroll position.
-      // Position it BELOW the section's text (top + full height), not at
-      // top+20 -- that placed it right on top of the heading/body text
-      // underneath, since an overlay photo floats independently and
-      // doesn't push text out of the way. offsetHeight gives the
-      // block's current rendered height so this sits just past its
-      // bottom edge instead of overlapping its content.
-      let top = 0, left = 0, node = blkEl, guard = 0;
-      while(node && node !== canvasEl && guard < 50){
-        top += node.offsetTop;
-        left += node.offsetLeft;
-        node = node.offsetParent;
-        guard++;
-      }
-      if(node === canvasEl){
-        x = left + 20;
-        // Gap was 16px, which left a sliver of overlap with the very
-        // last line of text once exported: WeasyPrint renders with its
-        // own font (a fallback if a custom webfont didn't load server-
-        // side) which can measure slightly taller than the live editor's
-        // browser-rendered offsetHeight at the moment this ran. Bumped
-        // to 32px so small font-metric differences between Chromium
-        // (measured here) and WeasyPrint (rendered at export time) don't
-        // eat into that margin.
-        y = top + blkEl.offsetHeight + 32;
-      }
-    }
     state.images.push({
       id: mkId(), src: reader.result, caption:"",
-      mode:"overlay", anchorId: blk.id,
-      x, y, w: 180, rotation: 0, shape:"square",
+      mode:"inline", anchorId: blk.id,
+      w: 200, float: "left", rotation: 0, shape:"square", frame:"none",
       z: state.images.length + 1
     });
     render(); reflowPageBreaks();
@@ -1980,6 +1979,15 @@ function applyDesign(){
       : d.heroBg);
 
   canvas.style.setProperty("--accent", d.accentColor);
+  // Pre-computed color-mix() replacements (see mixColorToRgba comment) --
+  // one custom property per distinct mix used anywhere in app.css, kept
+  // in sync with --accent here since this is already the one place design
+  // colors get pushed to CSS.
+  canvas.style.setProperty("--accent-mix55-transparent", mixColorToRgba(d.accentColor, 55, "transparent"));
+  canvas.style.setProperty("--accent-mix25-transparent", mixColorToRgba(d.accentColor, 25, "transparent"));
+  canvas.style.setProperty("--accent-mix55-white", mixColorToRgba(d.accentColor, 55, "#fff"));
+  canvas.style.setProperty("--accent-mix12-white", mixColorToRgba(d.accentColor, 12, "#fff"));
+  canvas.style.setProperty("--accent-mix10-white", mixColorToRgba(d.accentColor, 10, "#fff"));
   // Also set on #imglayer (a SIBLING of #canvas, not a descendant) so
   // on-photo captions — which live there, not inside #canvas — can use the
   // same accent color. Duplicated rather than moved up to a shared parent
