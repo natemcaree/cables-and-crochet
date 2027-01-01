@@ -365,6 +365,25 @@ function migrateBodyToHtml(blk){
   blk.body = escapeHtml(blk.body || "").replace(/\n/g, "<br>");
   blk._htmlBody = true;
 }
+// Shared helper for every "upload a photo" entry point in the app. A
+// detached <input type="file"> (created but never added to the page)
+// can silently fail to open the native picker, or fail to fire its
+// onchange at all, on some mobile browsers (notably iOS Safari) --
+// reported as "adding a photo from mobile doesn't seem to add anything."
+// Appending it (hidden) to the real DOM before .click(), and cleaning it
+// up afterward, is the standard fix.
+function pickImageFile(onFile, multiple){
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = "image/*";
+  if(multiple) input.multiple = true;
+  input.style.cssText = "position:fixed;left:-9999px;width:1px;height:1px;opacity:0;";
+  document.body.appendChild(input);
+  input.onchange = () => {
+    onFile(multiple ? input.files : input.files[0]);
+    input.remove();
+  };
+  input.click();
+}
 // The Guide wizard edits a section's body in a plain <textarea> (can't
 // show bold/italic anyway, and native <textarea> line breaks are real
 // "\n" characters, not <br> tags) while the main canvas edits the SAME
@@ -2207,10 +2226,7 @@ function wireContentEvents(){
       const blk = state.content.blocks[+b.dataset.idx];
       const row = blk && blk.rows && blk.rows[+b.dataset.j];
       if(!row) return;
-      const input = document.createElement("input");
-      input.type = "file"; input.accept = "image/*";
-      input.onchange = () => {
-        const file = input.files[0];
+      pickImageFile((file) => {
         if(!file) return;
         const reader = new FileReader();
         reader.onload = () => {
@@ -2218,8 +2234,7 @@ function wireContentEvents(){
           render(); markDirty(); reflowPageBreaks(); refreshGuideIfOpen();
         };
         reader.readAsDataURL(file);
-      };
-      input.click();
+      });
     };
   });
   document.querySelectorAll('[data-action="table-photo-remove"]').forEach(b => {
@@ -2236,10 +2251,7 @@ function wireContentEvents(){
       const blkIdx = +b.dataset.idx;
       const blk = state.content.blocks[blkIdx];
       if(!blk) return;
-      const input = document.createElement("input");
-      input.type = "file"; input.accept = "image/*";
-      input.onchange = () => attachInlinePhoto(blk, input.files[0]);
-      input.click();
+      pickImageFile((file) => attachInlinePhoto(blk, file));
     };
   });
   document.querySelectorAll('[data-action="blk-up"]').forEach(b => b.onclick = () => moveBlock(+b.dataset.idx, -1));
@@ -2274,10 +2286,7 @@ function wireContentEvents(){
   document.querySelectorAll(".gallery-dropzone:not(.chart-dropzone)").forEach(zone => {
     const blkIdx = +zone.dataset.blk;
     zone.onclick = () => {
-      const input = document.createElement("input");
-      input.type = "file"; input.accept = "image/*"; input.multiple = true;
-      input.onchange = () => addFilesToGallery(blkIdx, input.files);
-      input.click();
+      pickImageFile((files) => addFilesToGallery(blkIdx, files), true);
     };
     zone.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("dragover"); });
     zone.addEventListener("dragleave", () => zone.classList.remove("dragover"));
@@ -2327,10 +2336,7 @@ function wireContentEvents(){
   document.querySelectorAll(".chart-dropzone, .chart-replace").forEach(el => {
     const blkIdx = +el.dataset.chart || +el.dataset.blk;
     el.onclick = () => {
-      const input = document.createElement("input");
-      input.type = "file"; input.accept = "image/*";
-      input.onchange = () => setChartImage(blkIdx, input.files[0]);
-      input.click();
+      pickImageFile((file) => setChartImage(blkIdx, file));
     };
   });
   document.querySelectorAll(".chart-remove").forEach(b => {
@@ -2572,10 +2578,7 @@ function placeAt(kind, clientX, clientY){
     const rect = canvasEl.getBoundingClientRect();
     const x = Math.max(10, Math.min(clientX - rect.left - 90, rect.width - 190));
     const y = Math.max(10, clientY - rect.top - 90);
-    const input = document.createElement("input");
-    input.type = "file"; input.accept = "image/*"; input.multiple = true;
-    input.onchange = () => addFilesAtPosition(input.files, x, y);
-    input.click();
+    pickImageFile((files) => addFilesAtPosition(files, x, y), true);
     return;
   }
   if(kind === "sticker"){
@@ -3613,12 +3616,16 @@ const GUIDE_SECTION_HEADINGS = ["Materials", "Pattern Notes", "Instructions", "S
 // content-entry steps without the styling sliders. Both end on "sections",
 // now with per-section photo/chart attachments (see renderGuideStep).
 const GUIDE_STEPS_HEAVY = ["mode", "craft", "palette", "zany", "lazy", "random", "title", "byline", "info", "sections", "done"];
-const GUIDE_STEPS_LITE  = ["mode", "craft", "title", "info", "sections", "done"];
+// "palette" (color scheme) is now in BOTH flows -- it used to be Heavy-
+// Handed-only, but per explicit feedback the guide should always ask for
+// a color scheme regardless of which mode someone picks.
+const GUIDE_STEPS_LITE  = ["mode", "craft", "palette", "title", "info", "sections", "done"];
 function currentGuideSteps(){ return guideState.mode === "lite" ? GUIDE_STEPS_LITE : GUIDE_STEPS_HEAVY; }
 
 function openGuide(){
   guideState = {};
   guideStep = 0;
+  __lastRenderedGuideStep = null;
   // The "info" and "sections" steps read live from state.content — fine
   // once a user has actually started customizing, but on a fresh/untouched
   // session state.content IS one of the built-in sample demo presets
@@ -3756,8 +3763,25 @@ function finishGuide(){
   closeGuide();
   renderSidebar(); render(); reflowPageBreaks(); markDirty();
 }
+let __lastRenderedGuideStep = null;
 function renderGuideStep(){
   const box = document.getElementById("guideBox");
+  // Preserve scroll position across the innerHTML rebuild below -- every
+  // single click inside the guide (adding a row, toggling bullets,
+  // reordering, etc) calls this function, and replacing innerHTML always
+  // resets scrollTop to 0, which reads as "getting sent back to the top
+  // of the guide" on every single action. Saved/restored generically
+  // here rather than only for "+Add a section" specifically, since the
+  // same jump happens on every other action in this step too. Only
+  // applies when re-rendering the SAME step though (guideStep unchanged
+  // since last render) -- moving to a genuinely different step via
+  // guideNext()/guideBack() should still start that new step scrolled to
+  // the top, not carry over wherever the previous step happened to be
+  // scrolled to.
+  const sameStep = __lastRenderedGuideStep === guideStep;
+  const savedScrollTop = sameStep ? box.scrollTop : 0;
+  const savedListScrollTop = sameStep ? box.querySelector(".guide-section-list, .guide-info-list")?.scrollTop : undefined;
+  __lastRenderedGuideStep = guideStep;
   const GUIDE_STEPS = currentGuideSteps();
   const key = GUIDE_STEPS[guideStep];
   const total = GUIDE_STEPS.length - 1; // exclude "done" from progress count
@@ -3979,6 +4003,10 @@ function renderGuideStep(){
       <button class="btn primary" id="guideNextBtn">${key==='done' ? 'Start editing' : 'Next →'}</button>
     </div>`;
 
+  box.scrollTop = savedScrollTop;
+  const newList = box.querySelector(".guide-section-list, .guide-info-list");
+  if(newList && savedListScrollTop !== undefined) newList.scrollTop = savedListScrollTop;
+
   document.getElementById("guideBackBtn").onclick = guideBack;
   document.getElementById("guideNextBtn").onclick = guideNext;
 
@@ -4120,10 +4148,7 @@ function renderGuideStep(){
   box.querySelectorAll('[data-sec-chart-upload]').forEach(btn => {
     btn.onclick = () => {
       const blkIdx = +btn.dataset.secChartUpload;
-      const input = document.createElement("input");
-      input.type = "file"; input.accept = "image/*";
-      input.onchange = () => setChartImageGlobal(blkIdx, input.files[0], renderGuideStep);
-      input.click();
+      pickImageFile((file) => setChartImageGlobal(blkIdx, file, renderGuideStep));
     };
   });
   box.querySelectorAll('[data-sec-select]').forEach(sel => {
@@ -4165,10 +4190,7 @@ function renderGuideStep(){
     const chartIdx = state.content.blocks.length - 1;
     markDirty();
     renderGuideStep();
-    const input = document.createElement("input");
-    input.type = "file"; input.accept = "image/*";
-    input.onchange = () => setChartImageGlobal(chartIdx, input.files[0], renderGuideStep);
-    input.click();
+    pickImageFile((file) => setChartImageGlobal(chartIdx, file, renderGuideStep));
   };
   // Same fix as the Chart button above — no wrapper section, just the
   // real table block directly (it already has its own editable heading).
@@ -4191,10 +4213,7 @@ function renderGuideStep(){
       const blkIdx = +btn.dataset.secPhoto;
       const blk = state.content.blocks[blkIdx];
       if(!blk) return;
-      const input = document.createElement("input");
-      input.type = "file"; input.accept = "image/*";
-      input.onchange = () => attachInlinePhoto(blk, input.files[0], renderGuideStep);
-      input.click();
+      pickImageFile((file) => attachInlinePhoto(blk, file, renderGuideStep));
     };
   });
   box.querySelectorAll('[data-sec-bullets]').forEach(btn => {
