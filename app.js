@@ -3680,7 +3680,7 @@ function renderGuideStep(){
     body = `
       ${stepLabel}
       <h2 class="guide-question">What is the title?</h2>
-      <input class="guide-input" id="guideTitleInput" placeholder="e.g. Ridgeline Cable Beanie" value="${guideState.title||''}">`;
+      <input class="guide-input" id="guideTitleInput" placeholder="e.g. Sweater" value="${guideState.title||''}">`;
   } else if(key === "byline"){
     body = `
       ${stepLabel}

@@ -24,7 +24,7 @@ const PRESETS = {
       pageSize: "letter", showGuides: true
     },
     content: {
-      title: "Ridgeline Cable Beanie",
+      title: "Sweater",
       byline: "A sample pattern — Fernhollow Fiber Co.",
       info: [
         { label: "Sizing", value: "One Size — fits head circumference of 54–58 cm (sample placeholder)" },
