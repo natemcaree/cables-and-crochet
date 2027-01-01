@@ -1619,7 +1619,15 @@ function attachInlinePhoto(blk, file, onDone){
       }
       if(node === canvasEl){
         x = left + 20;
-        y = top + blkEl.offsetHeight + 16;
+        // Gap was 16px, which left a sliver of overlap with the very
+        // last line of text once exported: WeasyPrint renders with its
+        // own font (a fallback if a custom webfont didn't load server-
+        // side) which can measure slightly taller than the live editor's
+        // browser-rendered offsetHeight at the moment this ran. Bumped
+        // to 32px so small font-metric differences between Chromium
+        // (measured here) and WeasyPrint (rendered at export time) don't
+        // eat into that margin.
+        y = top + blkEl.offsetHeight + 32;
       }
     }
     state.images.push({
