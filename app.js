@@ -1397,8 +1397,9 @@ function attachInlinePhoto(blk, file, onDone){
       y = br.top - cr.top + 20;
     }
     state.images.push({
-      id: mkId(), src: reader.result, caption:"", mode:"overlay",
-      x, y, w: 180, rotation: 0, shape:"rounded",
+      id: mkId(), src: reader.result, caption:"",
+      mode:"overlay",
+      x, y, w: 180, rotation: 0, shape:"square",
       z: state.images.length + 1
     });
     render(); reflowPageBreaks();
@@ -1968,8 +1969,9 @@ function render(){
               <button data-chart-align="left" data-blk="${i}" class="${(blk.chartAlign||'center')==='left'?'active':''}" title="Align left">⬅</button>
               <button data-chart-align="center" data-blk="${i}" class="${(blk.chartAlign||'center')==='center'?'active':''}" title="Center">⬌</button>
               <button data-chart-align="right" data-blk="${i}" class="${(blk.chartAlign||'center')==='right'?'active':''}" title="Align right">➡</button>
+              <button data-chart-rounded="${i}" class="${blk.chartRounded?'active':''}" title="Toggle rounded corners">⬜ Round corners</button>
             </div>
-            <div class="chart-image-wrap align-${blk.chartAlign||'center'}" style="width:${blk.chartWidth || 60}%;">
+            <div class="chart-image-wrap align-${blk.chartAlign||'center'}${blk.chartRounded ? ' rounded' : ''}" style="width:${blk.chartWidth || 60}%;">
               <img src="${blk.image}">
               <button class="chart-replace" data-blk="${i}" title="Replace image">⟳ Replace</button>
               <button class="chart-remove" data-blk="${i}" title="Remove image">✕</button>
@@ -2490,6 +2492,14 @@ function wireContentEvents(){
       render(); markDirty();
     };
   });
+  document.querySelectorAll("[data-chart-rounded]").forEach(btn => {
+    btn.onclick = () => {
+      const blk = state.content.blocks[+btn.dataset.chartRounded];
+      if(!blk) return;
+      blk.chartRounded = !blk.chartRounded;
+      render(); markDirty();
+    };
+  });
   document.querySelectorAll(".chart-resize-handle").forEach(handle => {
     handle.addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -2887,7 +2897,7 @@ document.getElementById("imageUpload").addEventListener("change", (e) => {
       // maybeSnapToInline in startDrag).
       state.images.push({
         id: mkId(), src: reader.result, caption: "", mode: "overlay",
-        x: 60 + i*20, y: 60 + i*20, w: 220, rotation: 0, shape: "rounded", frame: "none", z: (state.images.length+1)
+        x: 60 + i*20, y: 60 + i*20, w: 220, rotation: 0, shape: "square", frame: "none", z: (state.images.length+1)
       });
       pending--;
       if(pending === 0){
