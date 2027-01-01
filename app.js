@@ -1636,10 +1636,29 @@ function applyDesign(){
 
   title.style.fontFamily = d.titleFont;
   title.style.color = d.titleColor;
-  title.style.fontSize = d.titleSize + "px";
   title.style.fontWeight = d.titleWeight;
   title.style.letterSpacing = d.titleSpacing + "px";
   title.style.textTransform = d.titleCase;
+  // Auto-shrink a long title so it doesn't grow past ~3 lines and bleed
+  // into whatever else sits on the cover (a polaroid photo, the byline,
+  // info boxes on a non-cover hero) -- titleSize is a fixed, manually-
+  // chosen px value with no awareness of how many characters the title
+  // actually has, so a long real pattern name at the default size could
+  // wrap to 5+ lines and visually collide with the photo sitting right
+  // below it. Shrinks in 2px steps down to a 20px floor (still legible)
+  // rather than changing the user's own titleSize setting permanently.
+  title.style.fontSize = d.titleSize + "px";
+  {
+    const maxLines = 3;
+    const lineHeight = parseFloat(getComputedStyle(title).lineHeight) || d.titleSize * 1.2;
+    let px = d.titleSize;
+    let guard = 0;
+    while(title.scrollHeight > lineHeight * maxLines + 4 && px > 20 && guard < 40){
+      px -= 2;
+      title.style.fontSize = px + "px";
+      guard++;
+    }
+  }
 
   byline.style.color = d.heroText;
   byline.style.fontFamily = d.bodyFont;
