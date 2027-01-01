@@ -1026,6 +1026,34 @@ function toggleListPrefix(blk, makeNumbered){
     return makeNumbered ? `${n}. ${stripped}` : `• ${stripped}`;
   }).join("\n");
 }
+// Top-level so both the normal Content-tab chart dropzone AND the Guide
+// wizard's section row (which has its own "add chart" button) can share
+// one upload path instead of duplicating the FileReader logic.
+function setChartImageGlobal(blkIdx, file, onDone){
+  const blk = state.content.blocks[blkIdx];
+  if(!blk || blk.type !== "chart" || !file) return;
+  const reader = new FileReader();
+  reader.onload = () => { blk.image = reader.result; reflowPageBreaks(); if(onDone) onDone(); };
+  reader.readAsDataURL(file);
+}
+// Same sharing rationale as setChartImageGlobal above — the block-controls
+// "add photo" button and the Guide wizard's per-section "add photo" button
+// both attach an inline image anchored to a section/text block.
+function attachInlinePhoto(blk, file, onDone){
+  if(!blk || !file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if(!state.images) state.images = [];
+    state.images.push({
+      id: mkId(), src: reader.result, caption:"", mode:"inline",
+      anchorId: blk.id, float:"right", w: 180, rotation: 0, shape:"rounded",
+      z: state.images.length + 1
+    });
+    reflowPageBreaks();
+    if(onDone) onDone();
+  };
+  reader.readAsDataURL(file);
+}
 function openBlockStylePanel(anchorBtn, blkIdx){
   document.querySelectorAll(".block-style-popover").forEach(p => p.remove());
   const blk = state.content.blocks[blkIdx];
@@ -1766,21 +1794,7 @@ function wireContentEvents(){
       if(!blk) return;
       const input = document.createElement("input");
       input.type = "file"; input.accept = "image/*";
-      input.onchange = () => {
-        const file = input.files[0];
-        if(!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          if(!state.images) state.images = [];
-          state.images.push({
-            id: mkId(), src: reader.result, caption:"", mode:"inline",
-            anchorId: blk.id, float:"right", w: 180, rotation: 0, shape:"rounded",
-            z: state.images.length + 1
-          });
-          reflowPageBreaks();
-        };
-        reader.readAsDataURL(file);
-      };
+      input.onchange = () => attachInlinePhoto(blk, input.files[0]);
       input.click();
     };
   });
@@ -1811,11 +1825,7 @@ function wireContentEvents(){
     });
   }
   function setChartImage(blkIdx, file){
-    const blk = state.content.blocks[blkIdx];
-    if(!blk || blk.type !== "chart" || !file) return;
-    const reader = new FileReader();
-    reader.onload = () => { blk.image = reader.result; reflowPageBreaks(); };
-    reader.readAsDataURL(file);
+    setChartImageGlobal(blkIdx, file);
   }
   document.querySelectorAll(".gallery-dropzone:not(.chart-dropzone)").forEach(zone => {
     const blkIdx = +zone.dataset.blk;
@@ -3001,7 +3011,16 @@ let guideState = {};
 let guideStep = 0;
 const GUIDE_INFO_LABELS = ["Sizing", "Gauge", "Needles", "Hook", "Yarn", "Notions", "Finished Measurements", "Skill Level", "Care"];
 const GUIDE_SECTION_HEADINGS = ["Materials", "Pattern Notes", "Instructions", "Setup", "Body", "Shaping", "Finishing", "Care Instructions", "Notes"];
-const GUIDE_STEPS = ["craft", "palette", "zany", "lazy", "random", "title", "byline", "info", "sections", "done"];
+// Two distinct flows sharing one step renderer, picked by the new "mode"
+// step: "Heavy Handed" is the original full flow (palette/zany/lazy/random
+// sliders included) for someone who wants the wizard to make a lot of
+// decorative decisions for them; "Lite" skips straight from craft to the
+// actual writing (title/info/sections) for someone who just wants the
+// content-entry steps without the styling sliders. Both end on "sections",
+// now with per-section photo/chart attachments (see renderGuideStep).
+const GUIDE_STEPS_HEAVY = ["mode", "craft", "palette", "zany", "lazy", "random", "title", "byline", "info", "sections", "done"];
+const GUIDE_STEPS_LITE  = ["mode", "craft", "title", "info", "sections", "done"];
+function currentGuideSteps(){ return guideState.mode === "lite" ? GUIDE_STEPS_LITE : GUIDE_STEPS_HEAVY; }
 
 function openGuide(){
   guideState = {};
@@ -3032,7 +3051,7 @@ function closeGuide(){
   document.getElementById("guideOverlay").style.display = "none";
 }
 function guideNext(){
-  if(guideStep < GUIDE_STEPS.length - 1){ guideStep++; renderGuideStep(); }
+  if(guideStep < currentGuideSteps().length - 1){ guideStep++; renderGuideStep(); }
   else finishGuide();
 }
 function guideBack(){
@@ -3128,6 +3147,7 @@ function finishGuide(){
 }
 function renderGuideStep(){
   const box = document.getElementById("guideBox");
+  const GUIDE_STEPS = currentGuideSteps();
   const key = GUIDE_STEPS[guideStep];
   const total = GUIDE_STEPS.length - 1; // exclude "done" from progress count
   const dots = GUIDE_STEPS.slice(0, total).map((s,i) => {
@@ -3137,7 +3157,21 @@ function renderGuideStep(){
 
   let body = "";
   const stepLabel = `<div class="guide-step-label">Step ${guideStep+1} of ${total}</div>`;
-  if(key === "craft"){
+  if(key === "mode"){
+    body = `
+      ${stepLabel}
+      <h2 class="guide-question">How much help do you want?</h2>
+      <div class="guide-options guide-options-wide">
+        <div class="guide-opt ${guideState.mode!=='lite'?'selected':''}" data-set="mode" data-v="heavy">
+          <div class="guide-opt-title">Heavy Handed</div>
+          <div class="guide-opt-sub">Full wizard — color palette, decorative flair, and prebuilt structure, all picked for you.</div>
+        </div>
+        <div class="guide-opt ${guideState.mode==='lite'?'selected':''}" data-set="mode" data-v="lite">
+          <div class="guide-opt-title">Lite</div>
+          <div class="guide-opt-sub">Skip the styling questions — straight to craft, title, specs, and sections.</div>
+        </div>
+      </div>`;
+  } else if(key === "craft"){
     body = `
       ${stepLabel}
       <h2 class="guide-question">Is this a knitting or crochet pattern?</h2>
@@ -3230,6 +3264,17 @@ function renderGuideStep(){
     const rows = sectionBlocks.map((blk, si) => {
       const idx = state.content.blocks.indexOf(blk);
       const isCustom = !GUIDE_SECTION_HEADINGS.includes(blk.heading);
+      // A section's attached photos are any inline image anchored to this
+      // block's id (state.images, mode:"inline" — same mechanism as the
+      // block-controls "add photo" button in the Content tab). A section's
+      // "own" chart is modeled as a chart-type block immediately following
+      // it in state.content.blocks — charts are their own top-level block
+      // type (not nested inside a section), so "belongs to this section"
+      // just means "sits directly after it", same as how a designer would
+      // naturally place one by hand in the Content tab.
+      const photoCount = (state.images || []).filter(img => img.mode === "inline" && img.anchorId === blk.id).length;
+      const nextBlk = state.content.blocks[idx + 1];
+      const hasChart = nextBlk && nextBlk.type === "chart";
       return `
       <div class="guide-section-row">
         <div class="guide-info-label-row">
@@ -3244,6 +3289,10 @@ function renderGuideStep(){
           </div>
         </div>
         <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Start typing here" rows="3">${escapeHtml(blk.body||"")}</textarea>
+        <div class="guide-section-media-row">
+          <button class="guide-media-btn" data-sec-photo="${idx}" type="button">📷 ${photoCount ? `Photo added (${photoCount})` : "Add photo"}</button>
+          <button class="guide-media-btn" data-sec-chart="${idx}" type="button" ${hasChart ? "disabled" : ""}>📊 ${hasChart ? "Chart added" : "Add chart"}</button>
+        </div>
       </div>`;
     }).join("");
     body = `
@@ -3280,6 +3329,7 @@ function renderGuideStep(){
 
   box.querySelectorAll('[data-set="craft"]').forEach(el => el.onclick = () => { guideState.craft = el.dataset.v; renderGuideStep(); });
   box.querySelectorAll('[data-set="palette"]').forEach(el => el.onclick = () => { guideState.palette = +el.dataset.v; renderGuideStep(); });
+  box.querySelectorAll('[data-set="mode"]').forEach(el => el.onclick = () => { guideState.mode = el.dataset.v; renderGuideStep(); });
 
   const ZANY_LABELS = ["Totally plain", "A little pizzazz", "Getting fun", "Pretty zany", "Maximum chaos"];
   const LAZY_LABELS = ["I'll build it myself", "Just the basics", "Do some of it for me", "Do most of it for me", "Do everything for me"];
@@ -3397,6 +3447,39 @@ function renderGuideStep(){
     addBlock("section");
     renderGuideStep();
   };
+  box.querySelectorAll('[data-sec-photo]').forEach(btn => {
+    btn.onclick = () => {
+      const blkIdx = +btn.dataset.secPhoto;
+      const blk = state.content.blocks[blkIdx];
+      if(!blk) return;
+      const input = document.createElement("input");
+      input.type = "file"; input.accept = "image/*";
+      input.onchange = () => attachInlinePhoto(blk, input.files[0], renderGuideStep);
+      input.click();
+    };
+  });
+  box.querySelectorAll('[data-sec-chart]').forEach(btn => {
+    btn.onclick = () => {
+      const blkIdx = +btn.dataset.secChart;
+      const blk = state.content.blocks[blkIdx];
+      if(!blk) return;
+      // Inserted as a real chart block directly after this section — same
+      // data model as adding one by hand in the Content tab (see addBlock).
+      // Re-render the guide step immediately (not just after the upload
+      // completes) since inserting a block shifts every later section's
+      // index — leaving the guide showing stale indices until the file
+      // picker resolves, including the common case of the user cancelling
+      // the picker entirely (onchange never fires, so nothing else would
+      // have refreshed those rows).
+      addBlock("chart", blkIdx + 1);
+      const chartIdx = blkIdx + 1;
+      renderGuideStep();
+      const input = document.createElement("input");
+      input.type = "file"; input.accept = "image/*";
+      input.onchange = () => setChartImageGlobal(chartIdx, input.files[0], renderGuideStep);
+      input.click();
+    };
+  });
 }
 
 document.getElementById("btnGuideMe").onclick = openGuide;
