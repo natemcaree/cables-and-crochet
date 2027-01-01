@@ -326,7 +326,7 @@ function escapeHtml(s){ return String(s ?? "").replace(/&/g,"&amp;").replace(/</
 // paragraph pastes don't collapse into one run-on line. This is what lets
 // "paste this bold text from Canva" actually keep the bold instead of
 // losing all formatting the way plain innerText extraction would.
-const INLINE_HTML_ALLOWED_TAGS = new Set(["B","STRONG","I","EM","U","BR"]);
+const INLINE_HTML_ALLOWED_TAGS = new Set(["B","STRONG","I","EM","U","BR","SPAN"]);
 function sanitizeInlineHtml(html){
   const container = document.createElement("div");
   container.innerHTML = html;
@@ -338,9 +338,20 @@ function sanitizeInlineHtml(html){
       const isBlock = /^(DIV|P|LI|H[1-6]|BLOCKQUOTE)$/.test(tag);
       walk(child); // recurse BEFORE unwrapping, so nested allowed tags survive
       if(INLINE_HTML_ALLOWED_TAGS.has(tag)){
-        // Keep the tag itself, but strip every attribute (style, class,
-        // href, data-*, ...) -- only the tag name/semantics are trusted.
+        // Keep the tag itself, but strip every attribute EXCEPT a
+        // font-size-only inline style (used by the selection toolbar's
+        // A+/A- buttons on a <span>) -- no other style property, class,
+        // href, or data-* is trusted.
+        const fontSize = tag === "SPAN" ? child.style.fontSize : "";
         Array.from(child.attributes).forEach(a => child.removeAttribute(a.name));
+        if(tag === "SPAN"){
+          if(fontSize) child.style.fontSize = fontSize;
+          else { // a bare <span> with nothing left to justify it — unwrap
+            const frag = document.createDocumentFragment();
+            while(child.firstChild) frag.appendChild(child.firstChild);
+            child.replaceWith(frag);
+          }
+        }
       } else {
         // Unwrap: replace the element with its own (already-cleaned)
         // children, adding a trailing <br> for block-level elements so
@@ -398,6 +409,83 @@ function htmlBodyToPlainText(html){
 }
 function plainTextToHtmlBody(text){
   return escapeHtml(text || "").replace(/\n/g, "<br>");
+}
+// Floating Bold/Italic/Underline/A+/A- toolbar that appears above any
+// highlighted text inside a rich-text-capable field (.body-text), per
+// explicit request: "when I highlight text it would be good to have a
+// small pop[up] that shows the bold icon, italicize icon, or font
+// increase/decrease size." One delegated selectionchange listener (not
+// per-field) so it works for every current AND future body-text element
+// without re-wiring on every render().
+let __selToolbarEl = null;
+function hideSelectionToolbar(){
+  if(__selToolbarEl){ __selToolbarEl.remove(); __selToolbarEl = null; }
+}
+function setupSelectionToolbar(){
+  document.addEventListener("selectionchange", () => {
+    const sel = window.getSelection();
+    if(!sel || sel.isCollapsed || sel.rangeCount === 0){ hideSelectionToolbar(); return; }
+    const anchor = sel.anchorNode;
+    const hostEl = anchor && (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement)?.closest(".body-text");
+    if(!hostEl){ hideSelectionToolbar(); return; }
+    const range = sel.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    if(!rect || (rect.width === 0 && rect.height === 0)){ hideSelectionToolbar(); return; }
+    if(!__selToolbarEl){
+      __selToolbarEl = document.createElement("div");
+      __selToolbarEl.className = "sel-toolbar";
+      __selToolbarEl.innerHTML = `
+        <button type="button" data-sel-cmd="bold" title="Bold"><b>B</b></button>
+        <button type="button" data-sel-cmd="italic" title="Italic"><i>I</i></button>
+        <button type="button" data-sel-cmd="underline" title="Underline"><u>U</u></button>
+        <span class="sel-toolbar-sep"></span>
+        <button type="button" data-sel-cmd="size-down" title="Decrease font size">A-</button>
+        <button type="button" data-sel-cmd="size-up" title="Increase font size">A+</button>`;
+      document.body.appendChild(__selToolbarEl);
+      __selToolbarEl.querySelectorAll("[data-sel-cmd]").forEach(btn => {
+        // mousedown (not click) so it fires BEFORE the field loses focus
+        // and the browser's current selection collapses/clears.
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          applySelectionCommand(btn.dataset.selCmd, hostEl);
+        });
+      });
+    }
+    const toolbarWidth = 190;
+    __selToolbarEl.style.left = Math.max(4, Math.min(rect.left + rect.width/2 - toolbarWidth/2, window.innerWidth - toolbarWidth - 4)) + "px";
+    __selToolbarEl.style.top = Math.max(4, rect.top - 46) + "px";
+  });
+  // Clicking away from any text (not just blurring one field for
+  // another) should dismiss it rather than leaving a stale toolbar
+  // floating over content that's no longer selected.
+  document.addEventListener("mousedown", (e) => {
+    if(__selToolbarEl && !__selToolbarEl.contains(e.target) && !e.target.closest(".body-text")) hideSelectionToolbar();
+  });
+}
+function applySelectionCommand(cmd, hostEl){
+  if(cmd === "bold" || cmd === "italic" || cmd === "underline"){
+    document.execCommand(cmd);
+  } else if(cmd === "size-up" || cmd === "size-down"){
+    const sel = window.getSelection();
+    if(!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    const anchorEl = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+    const currentPx = parseFloat(getComputedStyle(anchorEl).fontSize) || 15;
+    const nextPx = Math.max(10, Math.min(32, currentPx + (cmd === "size-up" ? 2 : -2)));
+    const span = document.createElement("span");
+    span.style.fontSize = nextPx + "px";
+    try{
+      span.appendChild(range.extractContents());
+      range.insertNode(span);
+      // Reselect the (now-wrapped) content so repeated A+/A- clicks on
+      // the same selection keep working instead of collapsing to nothing.
+      const newRange = document.createRange();
+      newRange.selectNodeContents(span);
+      sel.removeAllRanges();
+      sel.addRange(newRange);
+    } catch(e){ /* a selection spanning mismatched tag boundaries can throw — no-op rather than corrupt the content */ }
+  }
+  hostEl.dispatchEvent(new Event("input", {bubbles:true}));
 }
 let __toastTimer = null;
 function showToast(message, isError){
@@ -4287,6 +4375,7 @@ render();
 reflowPageBreaks();
 window.addEventListener("resize", updateGuides);
 window.addEventListener("orientationchange", () => setTimeout(updateGuides, 200));
+setupSelectionToolbar();
 if(document.fonts && document.fonts.ready){
   document.fonts.ready.then(() => reflowPageBreaks());
 }
