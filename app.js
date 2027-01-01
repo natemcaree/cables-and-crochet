@@ -194,6 +194,17 @@ function ensureDefaults(){
   if(!state.images) state.images = [];
   if(!state.content.blocks) state.content.blocks = [];
   if(!state.content.coverPhotos) state.content.coverPhotos = [];
+  // "Chart still breaks when I hit upload chart. Can you just remove
+  // that button from the wizard and also remove the chart block from
+  // content?" -- every entry point that CREATES a chart block has been
+  // removed (wizard's standalone "+ Add a Chart section" button, the
+  // per-section "Add chart" button removed earlier, the main canvas's
+  // "+ Chart block" button, and the "Chart" option in the "+ Add pattern
+  // section" popover). This also strips any chart block that already
+  // exists in a previously-saved pattern, so none linger around with no
+  // way left to manage them (and no way to hit the upload path that was
+  // crashing).
+  state.content.blocks = state.content.blocks.filter(b => b.type !== "chart");
   // Body text used to be stored/edited as plain text only (copy-pasting
   // bold text from Canva/Word/Docs always lost the bold) -- migrate every
   // section/text block's body to the new <br>-for-newlines, limited-
@@ -913,11 +924,10 @@ function renderContentTab(){
       <button class="btn" id="btnAddText">+ Text block</button>
       <button class="btn" id="btnAddSection">+ Pattern section</button>
       <button class="btn" id="btnAddGallery">+ Photo block</button>
-      <button class="btn" id="btnAddChart">+ Chart block</button>
       <button class="btn" id="btnAddTable">+ Step-by-step table</button>
       <button class="btn" id="btnAddPagebreak">+ Page break</button>
     </div>
-    <p class="hint">Text blocks are free-form (e.g. Abbreviations, Care). Pattern sections are for numbered rounds/rows. Photo blocks are a drag-and-drop gallery. Chart blocks hold one diagram image + caption. Step-by-step tables are rows of "step text + a photo next to it" — good for tutorials. Page breaks force a new printed page at that point.</p>
+    <p class="hint">Text blocks are free-form (e.g. Abbreviations, Care). Pattern sections are for numbered rounds/rows. Photo blocks are a drag-and-drop gallery. Step-by-step tables are rows of "step text + a photo next to it" — good for tutorials. Page breaks force a new printed page at that point.</p>
   </div>
 
   <div class="group no-collapse">
@@ -1149,7 +1159,6 @@ function wireSidebar(){
     el("btnAddText").onclick = () => { addBlock("text"); };
     el("btnAddSection").onclick = (e) => { openSectionTypePopover(e.currentTarget); };
     el("btnAddGallery").onclick = () => { addBlock("gallery"); };
-    el("btnAddChart").onclick = () => { addBlock("chart"); };
     el("btnAddTable").onclick = () => { addBlock("table"); };
     el("btnAddPagebreak").onclick = () => { addBlock("pagebreak"); };
     el("btnRecalcBreaks").onclick = () => reflowPageBreaks();
@@ -2764,7 +2773,6 @@ function openSectionTypePopover(anchorBtn){
   const OPTIONS = [
     {type:"section", icon:"📄", label:"Pattern Section", sub:"Numbered rounds/rows of instructions"},
     {type:"table", icon:"📋", label:"Step-by-step Table", sub:"A step of text + a photo next to it, repeated"},
-    {type:"chart", icon:"📊", label:"Chart", sub:"One diagram image + caption"},
     {type:"gallery", icon:"🖼️", label:"Photo Gallery", sub:"A drag-and-drop grid of photos"}
   ];
   pop.innerHTML = OPTIONS.map(o => `
@@ -4278,7 +4286,6 @@ function renderGuideStep(){
       <div class="guide-section-list">${rows || '<p class="hint">No sections yet — add your first one below.</p>'}</div>
       <div class="guide-add-row-group">
         <div class="guide-add-row" id="guideAddSection">+ Add a section</div>
-        <div class="guide-add-row" id="guideAddChartSection">📊 + Add a Chart section</div>
         <div class="guide-add-row" id="guideAddTableSection">📋 + Add a Table section</div>
       </div>`;
   } else if(key === "done"){
@@ -4482,25 +4489,9 @@ function renderGuideStep(){
     addBlock("section");
     renderGuideStep();
   };
-  // Insert the chart directly -- NOT wrapped in an extra empty "section"
-  // block anymore. The earlier version added a blank text section headed
-  // "Chart" immediately before the real chart block, which visually read
-  // as a duplicate (both blocks display "Chart" as their heading back to
-  // back) and left a confusing empty text box above the actual chart.
-  // The chart block already has its own editable heading -- no wrapper
-  // needed. Trade-off: it won't show as a row in THIS list anymore (same
-  // as a chart added via the per-section "Add chart" button already
-  // didn't), but that's the right trade for not creating visible clutter.
-  const addChartSectionBtn = document.getElementById("guideAddChartSection");
-  if(addChartSectionBtn) addChartSectionBtn.onclick = () => {
-    addBlock("chart");
-    const chartIdx = state.content.blocks.length - 1;
-    markDirty();
-    renderGuideStep();
-    pickImageFile((file) => setChartImageGlobal(chartIdx, file, renderGuideStep));
-  };
-  // Same fix as the Chart button above — no wrapper section, just the
-  // real table block directly (it already has its own editable heading).
+  // Same fix as the (removed) Chart button above — no wrapper section,
+  // just the real table block directly (it already has its own editable
+  // heading).
   const addTableSectionBtn = document.getElementById("guideAddTableSection");
   if(addTableSectionBtn) addTableSectionBtn.onclick = () => {
     addBlock("table");
