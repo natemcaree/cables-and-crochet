@@ -3878,21 +3878,19 @@ function renderGuideStep(){
     addBlock("section");
     renderGuideStep();
   };
-  // A dedicated "Chart section" — rather than just silently inserting a
-  // bare chart block with no section row around it (which would have no
-  // heading/caption and wouldn't show up in this list at all, since the
-  // list only shows section/text blocks), this adds a real section row
-  // pre-named "Chart" with a chart block already attached right after it
-  // — same underlying mechanism as the per-section "Add chart" button,
-  // just for when someone wants a chart as its OWN section rather than
-  // attached to an existing one.
+  // Insert the chart directly -- NOT wrapped in an extra empty "section"
+  // block anymore. The earlier version added a blank text section headed
+  // "Chart" immediately before the real chart block, which visually read
+  // as a duplicate (both blocks display "Chart" as their heading back to
+  // back) and left a confusing empty text box above the actual chart.
+  // The chart block already has its own editable heading -- no wrapper
+  // needed. Trade-off: it won't show as a row in THIS list anymore (same
+  // as a chart added via the per-section "Add chart" button already
+  // didn't), but that's the right trade for not creating visible clutter.
   const addChartSectionBtn = document.getElementById("guideAddChartSection");
   if(addChartSectionBtn) addChartSectionBtn.onclick = () => {
-    addBlock("section");
-    const secIdx = state.content.blocks.length - 1;
-    state.content.blocks[secIdx].heading = "Chart";
-    addBlock("chart", secIdx + 1);
-    const chartIdx = secIdx + 1;
+    addBlock("chart");
+    const chartIdx = state.content.blocks.length - 1;
     markDirty();
     renderGuideStep();
     const input = document.createElement("input");
@@ -3900,16 +3898,11 @@ function renderGuideStep(){
     input.onchange = () => setChartImageGlobal(chartIdx, input.files[0], renderGuideStep);
     input.click();
   };
-  // Same pattern as the Chart section button above — a real section row
-  // pre-named "Table" with a table block attached right after it, so it
-  // shows up in this list (table blocks aren't section/text type, same
-  // as chart blocks, so they'd otherwise be invisible here).
+  // Same fix as the Chart button above — no wrapper section, just the
+  // real table block directly (it already has its own editable heading).
   const addTableSectionBtn = document.getElementById("guideAddTableSection");
   if(addTableSectionBtn) addTableSectionBtn.onclick = () => {
-    addBlock("section");
-    const secIdx = state.content.blocks.length - 1;
-    state.content.blocks[secIdx].heading = "Table";
-    addBlock("table", secIdx + 1);
+    addBlock("table");
     markDirty();
     renderGuideStep();
   };
