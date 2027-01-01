@@ -430,11 +430,26 @@ function sanitizeInlineHtml(html){
         }
       } else {
         // Unwrap: replace the element with its own (already-cleaned)
-        // children, adding a trailing <br> for block-level elements so
-        // paragraph/list boundaries still read as separate lines.
+        // children. A block-level element (typically a <div> -- real
+        // Chromium/WebKit's DEFAULT action for pressing Enter in a plain
+        // contenteditable wraps the new paragraph in its own <div>, not a
+        // <br>) represents a NEW paragraph that must be separated from
+        // whatever came BEFORE it, not after -- a trailing <br> placed
+        // after this element's content instead glues it directly onto
+        // the very next sibling with no separator at all. Confirmed bug:
+        // typing "Row 1: XYZ<Enter>Row 2: XYZ<Enter>Row 3: XYZ" produced
+        // real DOM "Row 1: XYZ<div>Row 2: XYZ</div><div>Row 3: XYZ</div>",
+        // which this (old, trailing-<br>) logic flattened down to
+        // "Row 1: XYZRow 2: XYZ<br>Row 3: XYZ<br>" once saved/re-rendered
+        // -- every row but the last silently fused onto its neighbor.
+        // Only prepend when there's a preceding sibling already in the
+        // live DOM (this mutates node-by-node as the walk progresses, so
+        // an earlier sibling already unwrapped in this same pass still
+        // correctly counts) -- otherwise a leading block as the very
+        // first node in the whole field would gain a stray blank line.
         const frag = document.createDocumentFragment();
+        if(isBlock && child.previousSibling) frag.appendChild(document.createElement("br"));
         while(child.firstChild) frag.appendChild(child.firstChild);
-        if(isBlock) frag.appendChild(document.createElement("br"));
         child.replaceWith(frag);
       }
     });
