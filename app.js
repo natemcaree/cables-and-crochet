@@ -185,8 +185,8 @@ function ensureDefaults(){
   const d = state.design;
   const defs = {
     boxStyle:"card", sectionStyle:"plain", infoCardBg:"#faf4ef", sectionBg:"#ffffff",
-    footerBg:"#faf4ef", pageSize:"letter", showGuides:true, heroPattern:"none", heroMode:"banner",
-    heroBgMode:"color", overviewMode:"compact", overviewTitleStyle:"sticker", craft:"both",
+    footerBg:"#faf4ef", pageSize:"letter", showGuides:true, heroPattern:"none", heroMode:"cover",
+    heroBgMode:"color", overviewMode:"full", overviewTitleStyle:"sticker", craft:"both",
     bodySize:15, bodyAlign:"left"
   };
   Object.keys(defs).forEach(k => { if(d[k] === undefined) d[k] = defs[k]; });
@@ -3754,6 +3754,28 @@ document.getElementById("btnGuideMe").onclick = openGuide;
 document.getElementById("guideOverlay").addEventListener("click", (e) => {
   if(e.target.id === "guideOverlay") closeGuide();
 });
+
+// About modal — explains the tool's actual purpose (help real makers
+// document/share designs they made themselves, NOT an AI pattern
+// generator) via a manual ℹ️ button any time, and automatically once on
+// a visitor's very first-ever visit (tracked by its own localStorage key,
+// independent of any pattern's saved state — so it still shows even if
+// someone starts from a completely blank pattern).
+const ABOUT_SEEN_KEY = "patternStudioAboutSeen";
+function openAboutModal(){ document.getElementById("aboutOverlay").style.display = "flex"; }
+function closeAboutModal(){
+  document.getElementById("aboutOverlay").style.display = "none";
+  try{ localStorage.setItem(ABOUT_SEEN_KEY, "1"); }catch(e){}
+}
+document.getElementById("btnAbout").onclick = openAboutModal;
+document.getElementById("aboutClose").onclick = closeAboutModal;
+document.getElementById("aboutCloseBtn").onclick = closeAboutModal;
+document.getElementById("aboutOverlay").addEventListener("click", (e) => {
+  if(e.target.id === "aboutOverlay") closeAboutModal();
+});
+try{
+  if(!localStorage.getItem(ABOUT_SEEN_KEY)) openAboutModal();
+}catch(e){}
 
 document.getElementById("photoEditorOverlay").addEventListener("click", (e) => {
   if(e.target.id === "photoEditorOverlay") closePhotoEditor(false);

@@ -1243,6 +1243,7 @@ body.sim-print-measure .block-tag{
   padding:30px 32px;box-shadow:0 20px 60px rgba(0,0,0,.3);transition:width .2s;
 }
 .modal-box.guide-box-wide{width:760px;}
+.about-box{position:relative;}
 .guide-progress{display:flex;gap:6px;margin-bottom:22px;}
 .guide-progress .dot{flex:1;height:5px;border-radius:3px;background:#e8e8ee;}
 .guide-progress .dot.done{background:#5a5aff;}

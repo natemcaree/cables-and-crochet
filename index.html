@@ -21,7 +21,7 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261233h">
 <link rel="alternate icon" href="favicon.svg?v=20261233h">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@400;600;700&family=Merriweather:wght@300;400;700&family=Lato:wght@300;400;700&family=Montserrat:wght@400;600;800&family=Caveat:wght@600;700&family=Pacifico&family=Quicksand:wght@400;600;700&family=Oswald:wght@400;600&family=EB+Garamond:wght@400;600&family=Courier+Prime&family=Cormorant+Garamond:wght@500;700&family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=20270101u">
+<link rel="stylesheet" href="app.css?v=20270101v">
 </head>
 <body>
 
@@ -34,6 +34,7 @@
     <button data-tab="export" class="tab-btn">📤 Export</button>
   </nav>
   <div class="actions">
+    <button class="btn icon-btn" id="btnAbout" title="About this tool">ℹ️</button>
     <a class="btn icon-btn" href="glossary.html" title="Stitch Glossary" style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center;">📖</a>
     <button class="btn icon-btn" id="undoBtn" title="Undo (Ctrl+Z)">↶</button>
     <button class="btn icon-btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)">↷</button>
@@ -88,12 +89,36 @@
   <div class="modal-box photo-editor-box" id="photoEditorBox"></div>
 </div>
 
+<div class="modal-overlay" id="aboutOverlay" style="display:none;">
+  <div class="modal-box about-box">
+    <button class="pe-close" id="aboutClose" title="Close" style="position:absolute;top:18px;right:18px;">✕</button>
+    <h2 style="margin:0 0 4px;font-size:22px;">🧶 What this tool is for</h2>
+    <p class="hint" style="font-size:14.5px;line-height:1.6;margin:14px 0;">
+      Pattern Studio exists to make it easier for real people to write up and share their
+      own knit &amp; crochet designs — clean, printable, good-looking pattern pages without
+      needing to fight a word processor or pay for page-layout software.
+    </p>
+    <p class="hint" style="font-size:14.5px;line-height:1.6;margin:14px 0;font-weight:700;color:#1c1c22;">
+      This is not a tool for generating patterns with AI. It doesn't write your pattern,
+      your stitches, or your instructions for you — you bring the design, we just help you
+      lay it out and share it properly.
+    </p>
+    <p class="hint" style="font-size:14.5px;line-height:1.6;margin:14px 0;">
+      The craft world already has enough auto-generated, untested "patterns" flooding
+      marketplaces. This exists for the opposite reason: to make it a little easier for
+      actual makers to document and share the things they actually designed and tested
+      themselves.
+    </p>
+    <button class="btn primary block" id="aboutCloseBtn" style="margin-top:8px;">Got it</button>
+  </div>
+</div>
+
 
 <input type="file" id="fileImport" accept="application/json" style="display:none">
 <input type="file" id="imageUpload" accept="image/*" style="display:none" multiple>
 
 <script src="presets.js?v=20261235k"></script>
 <script src="colorpicker.js?v=20261231d"></script>
-<script src="app.js?v=202701024"></script>
+<script src="app.js?v=202701025"></script>
 </body>
 </html>
