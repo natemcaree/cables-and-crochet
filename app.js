@@ -1408,7 +1408,7 @@ function attachInlinePhoto(blk, file, onDone){
     }
     state.images.push({
       id: mkId(), src: reader.result, caption:"",
-      mode:"overlay",
+      mode:"overlay", anchorId: blk.id,
       x, y, w: 180, rotation: 0, shape:"square",
       z: state.images.length + 1
     });
@@ -1550,7 +1550,36 @@ function buildExportHtml(){
     let pageIdx = ranges.findIndex(r => top >= r.top - 1 && top < r.bottom);
     if(pageIdx === -1) pageIdx = top < (ranges[0] ? ranges[0].top : 0) ? 0 : ranges.length - 1;
     if(pageIdx < 0) pageIdx = 0;
-    const localTop = top - ranges[pageIdx].top;
+    // An overlay photo attached via "Add photo" carries an anchorId (the
+    // section/text block it was dropped next to) even though it's free-
+    // floating by absolute position, not text flow. If reflow has since
+    // moved that anchor block to a DIFFERENT page than this photo's
+    // static x/y would otherwise put it on, prefer the anchor's actual
+    // page -- "a section should always be on the same page as its
+    // photo" is only possible to honor here since overlay mode has no
+    // other relationship to the text at all.
+    const imgState = (state.images || []).find(i => i.id === el.dataset.id);
+    let localTop;
+    if(imgState && imgState.anchorId){
+      const anchorEl = stage.querySelector("#block-" + imgState.anchorId);
+      if(anchorEl){
+        const anchorPageIdx = livePageBoxes.findIndex(pb => pb.contains(anchorEl));
+        if(anchorPageIdx !== -1 && anchorPageIdx !== pageIdx){
+          // The stale absolute top (computed back when the photo was
+          // first dropped, near wherever the anchor section was on ITS
+          // page at the time) would otherwise go hugely negative/out-of-
+          // bounds once reassigned to a different page's image layer --
+          // reposition near the anchor block's OWN top on its new page
+          // instead, same "near the section it was added from" placement
+          // rule attachInlinePhoto() uses when a photo is first attached.
+          pageIdx = anchorPageIdx;
+          const anchorRect = anchorEl.getBoundingClientRect();
+          const pageRect = livePageBoxes[pageIdx].getBoundingClientRect();
+          localTop = (anchorRect.top - pageRect.top) + 20;
+        }
+      }
+    }
+    if(localTop === undefined) localTop = top - ranges[pageIdx].top;
     const elClone = el.cloneNode(true);
     elClone.style.top = localTop + "px";
     const target = clonePageBoxes[pageIdx] && clonePageBoxes[pageIdx].querySelector(".page-imglayer");
