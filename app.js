@@ -1114,18 +1114,38 @@ function setChartImageGlobal(blkIdx, file, onDone){
 }
 // Same sharing rationale as setChartImageGlobal above — the block-controls
 // "add photo" button and the Guide wizard's per-section "add photo" button
-// both attach an inline image anchored to a section/text block.
+// both attach a photo near/for a specific section/text block.
+//
+// Defaults to mode:"overlay" (pop-out/free-floating), matching the same
+// call made for the main Images-tab upload flow (see its own comment) —
+// per explicit user feedback, popped-out/free images being the default
+// is the right call: it's immediately visible wherever it lands, rather
+// than silently wrapped into a specific paragraph's text flow where it's
+// easy to not notice at all. Positioned near the section it was added
+// from (not some generic corner), using the section's current on-canvas
+// position — same placement math as the existing "pop out" conversion
+// for an inline image going free (see the "free" inline-toolbar action).
+// A user who genuinely wants text-wrap can still switch an image to
+// Inline via the Images tab detail panel.
 function attachInlinePhoto(blk, file, onDone){
   if(!blk || !file) return;
   const reader = new FileReader();
   reader.onload = () => {
     if(!state.images) state.images = [];
+    const blkEl = document.getElementById("block-" + blk.id);
+    const canvasEl = document.getElementById("canvas");
+    let x = 80, y = 80;
+    if(blkEl && canvasEl){
+      const br = blkEl.getBoundingClientRect(), cr = canvasEl.getBoundingClientRect();
+      x = br.left - cr.left + 20;
+      y = br.top - cr.top + 20;
+    }
     state.images.push({
-      id: mkId(), src: reader.result, caption:"", mode:"inline",
-      anchorId: blk.id, float:"right", w: 180, rotation: 0, shape:"rounded",
+      id: mkId(), src: reader.result, caption:"", mode:"overlay",
+      x, y, w: 180, rotation: 0, shape:"rounded",
       z: state.images.length + 1
     });
-    reflowPageBreaks();
+    render(); reflowPageBreaks();
     if(onDone) onDone();
   };
   reader.readAsDataURL(file);
@@ -2138,6 +2158,14 @@ function wireContentEvents(){
       if(!img) return;
       if(btn.dataset.inlineAct === "edit"){
         openPhotoEditor(img.id);
+      } else if(btn.dataset.inlineAct === "rot90"){
+        // Bug fix: this button existed in the markup but had NO handler at
+        // all — clicking it genuinely did nothing. Rotates by a full 90°
+        // (unlike overlay photos' 5°-nudge rot-cw/rot-ccw, since an inline
+        // photo's text-wrap box is rectangular and a small nudge wouldn't
+        // visibly do much — 90° is the useful, obvious action here).
+        img.rotation = ((img.rotation || 0) + 90) % 360;
+        render(); markDirty(); reflowPageBreaks();
       } else if(btn.dataset.inlineAct === "align-left" || btn.dataset.inlineAct === "align-center" || btn.dataset.inlineAct === "align-right"){
         img.float = btn.dataset.inlineAct.replace("align-", "");
         render(); markDirty(); reflowPageBreaks();
