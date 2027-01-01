@@ -224,8 +224,16 @@ body{
   flex:0 0 auto;
   overflow:hidden;
   position:relative;
-  box-sizing:content-box;
+  box-sizing:border-box;
 }
+/* Top/bottom breathing room so a page's first block never sits flush
+   against the page edge — the overflow check in render() only ever
+   measured the BOTTOM (to decide whether to push to a new page); the
+   first block on a fresh page skipped that check entirely and got zero
+   clearance. box-sizing:border-box means this eats into the existing
+   fixed page-box height rather than growing the box taller than a real
+   page. Cover stays at zero padding — it's deliberately full-bleed. */
+.page-box:not(.page-box-cover){padding:var(--page-pad,30px) 0;}
 /* Each page's own floating-photo layer (built only at export time — see
    buildExportHtml() in app.js; the live EDITOR keeps using one shared
    #imglayer sibling of #canvas, unchanged, for zero regression risk to

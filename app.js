@@ -127,6 +127,14 @@ function openAbbrevPicker(anchorBtn, blkIdx){
 }
 const PAGE_MARGIN_IN = 0.6;
 const DPI = 96;
+// Internal top/bottom breathing room inside every non-cover page-box, so a
+// block that starts a fresh page never sits flush against the page's own
+// edge (previously: a new page's FIRST block got zero clearance at all,
+// since the overflow check only ever measured the BOTTOM of the page
+// against later blocks — the very first block on a page skipped that check
+// entirely, per render()'s `isFirstOnPage` branch). Shared with the
+// bottom-overflow threshold below so top and bottom clearance match.
+const PAGE_INNER_PAD_PX = 30;
 
 let state = loadState() || structuredClone(PRESETS.twisted);
 let currentTab = "style";
@@ -1315,7 +1323,7 @@ function updatePagePrintCss(){
         box-sizing: border-box !important; box-shadow:none !important;
         margin: 0 auto !important; overflow: hidden !important;
         break-after: page !important; break-inside: avoid !important;
-        padding: 0 ${m}in !important;
+        padding: ${m}in !important;
       }
       .page-box:last-child{ break-after: auto !important; }
       .page-box.page-box-cover{ padding: 0 !important; }
@@ -1373,6 +1381,7 @@ function render(){
   canvas.style.setProperty("--page-w", printablePx + "px");
   canvas.style.setProperty("--page-h", pageHeightPx + "px");
   canvas.style.setProperty("--page-bg", d.pageBg);
+  canvas.style.setProperty("--page-pad", PAGE_INNER_PAD_PX + "px");
 
   const heroInner = `<div class="hero ${isCover ? "hero-cover" : ""}" id="heroBlock">
     <h1 id="titleEl" contenteditable="true" data-bind="content.title">${escapeHtml(c.title)}</h1>
@@ -1617,7 +1626,7 @@ function render(){
   flowChunks.push({html: addBlockBtnHtml});
   flowChunks.push({html: footerHtml});
 
-  const BOTTOM_CLEARANCE_PX = 30; // user's explicit "30px of white space or push to next page"
+  const BOTTOM_CLEARANCE_PX = PAGE_INNER_PAD_PX; // user's explicit "30px of white space or push to next page"
   let currentPage = newPage("content");
   flowChunks.forEach(chunk => {
     const node = appendNode(currentPage, chunk.html);
