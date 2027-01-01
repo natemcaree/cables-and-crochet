@@ -502,6 +502,73 @@ function setupSelectionToolbar(){
     if(__selToolbarEl && !__selToolbarEl.contains(e.target) && !e.target.closest(".body-text")) hideSelectionToolbar();
   });
 }
+// "When I hit numbers or bullet points in the wizard... then I press
+// enter for the next line, it does not continue that bullet or
+// numbering sequence" -- toggleListPrefix() only ever runs once, when
+// the Bullets/Numbers button is clicked (prefixing every existing
+// line); there was no continuation logic for Enter while actively
+// typing inside an already-bulleted/numbered paragraph, so a plain
+// line break got inserted with no prefix at all. Delegated so it works
+// on every current AND future .body-text field (main canvas AND the
+// wizard, which shares the same class).
+document.addEventListener("keydown", (e) => {
+  if(e.key !== "Enter" || e.shiftKey) return;
+  const hostEl = e.target.closest && e.target.closest(".body-text");
+  if(!hostEl) return;
+  const sel = window.getSelection();
+  if(!sel || sel.rangeCount === 0) return;
+  const range = sel.getRangeAt(0);
+  if(!range.collapsed) return; // let a real selection replace as normal
+  // Walk backward from the caret, collecting text, until we hit a <br>
+  // (start of the current line) or the field's own boundary.
+  const lineRange = range.cloneRange();
+  lineRange.setStart(hostEl, 0);
+  lineRange.setEnd(range.endContainer, range.endOffset);
+  const frag = lineRange.cloneContents();
+  const brs = frag.querySelectorAll("br");
+  let lineText;
+  if(brs.length){
+    // Only the content AFTER the last <br> is the current line.
+    let node = brs[brs.length - 1].nextSibling, buf = "";
+    while(node){ buf += node.textContent; node = node.nextSibling; }
+    lineText = buf;
+  } else {
+    lineText = frag.textContent;
+  }
+  const bulletMatch = /^•\s/.test(lineText);
+  const numberMatch = lineText.match(/^(\d+)\.\s/);
+  if(!bulletMatch && !numberMatch) return; // not inside a list line, let Enter behave normally
+  const contentAfterPrefix = lineText.replace(/^(?:•|\d+\.)\s*/, "").trim();
+  e.preventDefault();
+  if(!contentAfterPrefix){
+    // Enter on an empty bullet/number line ends the list -- delete the
+    // lone prefix that's already on this line and just start a plain
+    // new line, matching how most list editors (Word, Docs) behave
+    // instead of leaving a stray "5. " marker with nothing after it.
+    // Must find the LIVE DOM <br> before the caret (not the detached
+    // fragment's clone used above just to read the text) via a
+    // TreeWalker in document order, since contenteditable content can
+    // have inline <b>/<i> nodes between line breaks.
+    const walker = document.createTreeWalker(hostEl, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    let lastLiveBr = null, node;
+    while((node = walker.nextNode())){
+      if(node === range.endContainer) break;
+      if(node.nodeName === "BR") lastLiveBr = node;
+    }
+    const lineStart = document.createRange();
+    if(lastLiveBr) lineStart.setStartAfter(lastLiveBr);
+    else lineStart.setStart(hostEl, 0);
+    lineStart.setEnd(range.endContainer, range.endOffset);
+    lineStart.deleteContents();
+    document.execCommand("insertHTML", false, "<br>");
+  } else if(bulletMatch){
+    document.execCommand("insertHTML", false, "<br>• ");
+  } else {
+    const nextNum = parseInt(numberMatch[1], 10) + 1;
+    document.execCommand("insertHTML", false, `<br>${nextNum}. `);
+  }
+  hostEl.dispatchEvent(new Event("input", {bubbles:true}));
+});
 function applySelectionCommand(cmd, hostEl){
   if(cmd === "bold" || cmd === "italic" || cmd === "underline"){
     document.execCommand(cmd);
