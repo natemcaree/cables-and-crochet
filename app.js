@@ -3717,11 +3717,34 @@ function renderGuideStep(){
             <button data-reorder="sec-down" data-idx="${idx}" title="Move down" ${si===sectionBlocks.length-1?"disabled":""}>↓</button>
           </div>
         </div>
-        <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Start typing here" rows="3">${escapeHtml(blk.body||"")}</textarea>
+        <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Start typing here" rows="6">${escapeHtml(blk.body||"")}</textarea>
         <div class="guide-section-media-row">
           <button class="guide-media-btn" data-sec-photo="${idx}" type="button">📷 ${photoCount ? `Photo added (${photoCount})` : "Add photo"}</button>
           <button class="guide-media-btn" data-sec-chart="${idx}" type="button" ${hasChart ? "disabled" : ""}>📊 ${hasChart ? "Chart added" : "Add chart"}</button>
         </div>
+      </div>`;
+    }).join("");
+    // Standalone chart/table blocks added via the "+ Add a Chart/Table
+    // section" buttons (i.e. NOT immediately following a section/text
+    // block, which would mean they're already represented by that row's
+    // own "Chart added" indicator) get their own compact confirmation
+    // row here — per explicit feedback that adding one "doesn't update
+    // inside the wizard" (nothing in this list changed to confirm it
+    // worked, since chart/table blocks were previously invisible here
+    // entirely).
+    const standaloneMediaBlocks = (state.content.blocks || []).filter((b, idx) => {
+      if(b.type !== "chart" && b.type !== "table") return false;
+      const prev = state.content.blocks[idx - 1];
+      return !(prev && (prev.type === "section" || prev.type === "text"));
+    });
+    const mediaRows = standaloneMediaBlocks.map(b => {
+      const idx = state.content.blocks.indexOf(b);
+      return `
+      <div class="guide-media-row">
+        <span class="gmr-icon">${b.type === "chart" ? "📊" : "📋"}</span>
+        <span class="gmr-label">${escapeHtml(b.heading || (b.type === "chart" ? "Chart" : "Table"))}</span>
+        <span class="gmr-added">✓ Added</span>
+        <button class="gmr-rm" data-media-rm="${idx}" title="Remove">✕</button>
       </div>`;
     }).join("");
     body = `
@@ -3729,6 +3752,7 @@ function renderGuideStep(){
       <h2 class="guide-question">Write your pattern sections</h2>
       <p class="hint" style="margin-top:-6px;">Materials, instructions, finishing, care — add as many as you need, in any order. You can always restructure these later in the Content tab.</p>
       <div class="guide-section-list">${rows || '<p class="hint">No sections yet — add your first one below.</p>'}</div>
+      ${mediaRows ? `<div class="guide-media-list">${mediaRows}</div>` : ""}
       <div class="guide-add-row-group">
         <div class="guide-add-row" id="guideAddSection">+ Add a section</div>
         <div class="guide-add-row" id="guideAddChartSection">📊 + Add a Chart section</div>
@@ -3906,6 +3930,14 @@ function renderGuideStep(){
     markDirty();
     renderGuideStep();
   };
+  box.querySelectorAll('[data-media-rm]').forEach(btn => {
+    btn.onclick = () => {
+      state.content.blocks.splice(+btn.dataset.mediaRm, 1);
+      markDirty();
+      render(); reflowPageBreaks();
+      renderGuideStep();
+    };
+  });
   box.querySelectorAll('[data-sec-photo]').forEach(btn => {
     btn.onclick = () => {
       const blkIdx = +btn.dataset.secPhoto;
