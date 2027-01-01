@@ -2321,7 +2321,15 @@ function buildCaptionEl(img){
   textEl.contentEditable = "true";
   textEl.dataset.placeholder = "Add a caption…";
   textEl.textContent = img.caption || "";
-  textEl.addEventListener("input", () => { img.caption = textEl.textContent; markDirty(); });
+  textEl.addEventListener("input", () => {
+    img.caption = textEl.textContent;
+    markDirty();
+    // Keep the Photo Editor's dedicated caption text field in sync when the
+    // user types directly on the photo instead — only exists in that modal
+    // context, not the main canvas render, hence the existence guard.
+    const peCaptionText = document.getElementById("peCaptionText");
+    if(peCaptionText && document.activeElement !== peCaptionText) peCaptionText.value = img.caption;
+  });
   capInner.appendChild(textEl);
   // Small grip handle (the only draggable part — leaving the text area
   // itself alone keeps native click-to-place-caret/text-select working)
@@ -2424,6 +2432,7 @@ function openPhotoEditor(imgId){
       <div class="pe-stage-wrap">
         <div class="pe-stage" id="peStage"></div>
         <p class="pe-hint">Drag the photo to reposition it within the frame</p>
+        <input type="text" class="pe-text-input pe-caption-input" id="peCaptionText" placeholder="Add a caption…">
       </div>
       <div class="pe-controls">
         <label class="pe-label">🔍 Zoom <span id="peZoomVal"></span></label>
@@ -2568,6 +2577,20 @@ function openPhotoEditor(imgId){
   captionSelect.value = img.captionStyle || "none";
   captionSelect.onchange = () => {
     img.captionStyle = captionSelect.value;
+    renderStage();
+  };
+  // A dedicated text field for the caption, in addition to (not instead
+  // of) clicking directly into the caption on the photo itself — per
+  // explicit user request: the on-photo text is easy to miss/fiddly to
+  // click into precisely, especially once it's been dragged off to a
+  // corner. Both stay in sync: typing here updates the on-photo text via
+  // renderStage(), and typing directly on the photo updates this field
+  // too (see the textEl input handler inside buildCaptionEl).
+  const captionText = document.getElementById("peCaptionText");
+  captionText.value = img.caption || "";
+  captionText.oninput = () => {
+    img.caption = captionText.value;
+    markDirty();
     renderStage();
   };
   renderStage();

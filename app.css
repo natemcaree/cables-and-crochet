@@ -1214,6 +1214,12 @@ body.sim-print-measure .block-tag{
 }
 .pe-select:hover{background-color:#f0f0f8;}
 .pe-select:focus{outline:none;border-color:#5a5aff;}
+.pe-text-input{
+  width:100%;background:#fafafc;border:1.5px solid #eee;color:#333;font-size:13px;font-weight:600;
+  padding:9px 10px;border-radius:8px;box-sizing:border-box;
+}
+.pe-text-input:focus{outline:none;border-color:#5a5aff;}
+.pe-caption-input{margin-top:10px; text-align:center;}
 .pe-footer{display:flex;justify-content:flex-end;gap:10px;padding:16px 22px;border-top:1px solid #eee;}
 .pe-footer .btn{width:auto;padding:9px 20px;}
 .guide-step-label{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#9a9aa8;font-weight:700;margin-bottom:6px;}
