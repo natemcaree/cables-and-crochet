@@ -802,6 +802,14 @@ function renderStyleTab(){
       <label><input type="checkbox" id="f-showGuides"> Show page-break guide lines</label>
     </div>
   </div>
+
+  <div class="group no-collapse">
+    <div class="group-label">Stickers</div>
+    <p class="hint" style="margin-top:0;">Click to drop a sticker on the page — drag, resize and rotate it just like a photo.</p>
+    <div class="sticker-grid" id="stickerGridStyle">
+      ${STICKER_EMOJIS.map(e => `<button class="sticker-pick" data-emoji="${e}">${e}</button>`).join("")}
+    </div>
+  </div>
   `;
 }
 
@@ -1051,8 +1059,7 @@ function wireSidebar(){
     };
   }
 
-  if(currentTab === "images"){
-    el("uploadZone").onclick = () => document.getElementById("imageUpload").click();
+  if(currentTab === "images" || currentTab === "style"){
     document.querySelectorAll(".sticker-pick").forEach(btn => {
       btn.onclick = () => {
         if(!state.images) state.images = [];
@@ -1068,6 +1075,9 @@ function wireSidebar(){
         renderSidebar(); render(); markDirty();
       };
     });
+  }
+  if(currentTab === "images"){
+    el("uploadZone").onclick = () => document.getElementById("imageUpload").click();
     document.querySelectorAll(".image-list-item").forEach(item => {
       item.onclick = () => { selectedImageId = item.dataset.id; renderSidebar(); render(); };
     });
