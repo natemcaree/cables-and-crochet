@@ -3935,12 +3935,39 @@ function finishGuide(){
   if(state.images) state.images = state.images.filter(img => !img.fromGuide);
   state.content.blocks = state.content.blocks.filter(b => !b.fromGuide);
 
-  // --- Zany: decorative intensity. Picks a background pattern and
-  // scatters N random stickers across the page, scaling with the slider.
+  // --- Zany: decorative intensity. "It feels weird that zany just
+  // throws stickers around -- can it instead choose more crazy options
+  // for customization in the overview header, sections, titles, etc."
+  // Now drives real design CHOICES that scale with the slider -- the
+  // overview title card style, info box style, section style, hero
+  // background pattern, and (at higher values) title weight/case/font
+  // -- rather than dumping random emoji stickers on the page. A small
+  // residual sticker sprinkle remains at high zany, but capped low and
+  // no longer the dominant effect.
   const zany = guideState.zany ?? 0;
-  d.heroPattern = zany < 33 ? "none" : zany < 66 ? "stripes" : "dots";
-  if(zany > 15){
-    const stickerCount = Math.round(zany / 20); // 0-5 stickers
+  const pickWild = (arr, frac) => arr[Math.floor(Math.random() * Math.max(1, Math.round(frac * arr.length)))];
+  if(zany >= 15){
+    const reach = Math.min(1, (zany - 15) / 70); // 0 at zany=15, 1 at zany>=85
+    const heroPatterns = ["stripes", "waves", "dots", "grid", "checkerboard", "plaid", "bubbles", "stars", "confetti"];
+    const titleStyles = ["washi", "polkadot", "stamp", "rainbow", "confetti", "comic", "neon", "sticker"];
+    const boxStyles = ["pills", "outline", "flat", "numbered", "colorful", "dashed", "split", "tag"];
+    const sectionStyles = ["divider", "tint", "outline", "soft", "highlightbar", "dashedbox", "ribbontab", "numberedsec"];
+    d.heroPattern = pickWild(heroPatterns, reach);
+    d.overviewTitleStyle = pickWild(titleStyles, reach);
+    d.boxStyle = pickWild(boxStyles, reach);
+    d.sectionStyle = pickWild(sectionStyles, reach);
+  }
+  if(zany >= 55){
+    d.titleWeight = pickWild(["600", "700", "800"], (zany - 55) / 45);
+  }
+  if(zany >= 70){
+    d.titleCase = pickWild(["capitalize", "uppercase"], (zany - 70) / 30);
+  }
+  if(zany >= 80){
+    d.titleFont = FONT_OPTIONS[Math.floor(Math.random() * FONT_OPTIONS.length)].value;
+  }
+  if(zany > 60){
+    const stickerCount = Math.round((zany - 60) / 40); // 0-1 stickers, a light sprinkle only
     if(!state.images) state.images = [];
     for(let i=0;i<stickerCount;i++){
       state.images.push({
