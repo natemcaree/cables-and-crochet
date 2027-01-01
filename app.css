@@ -407,6 +407,21 @@ body{
 .bsp-x:hover{background:#f0f0f4; color:#333;}
 .bsp-row{margin-bottom:12px;}
 .bsp-row label{display:block; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#888; margin-bottom:5px;}
+/* Section-type chooser popover ("+ Pattern section") */
+.section-type-popover{
+  position:fixed; z-index:500; width:250px;
+  background:#fff; border:1.5px solid #e3e3e8; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.2);
+  padding:8px; display:flex; flex-direction:column; gap:2px;
+}
+.section-type-opt{
+  display:flex; align-items:center; gap:10px; border:none; background:transparent; border-radius:8px;
+  padding:9px 10px; cursor:pointer; text-align:left; width:100%;
+}
+.section-type-opt:hover{background:#f7f7ff;}
+.sto-icon{font-size:18px; flex-shrink:0;}
+.sto-text{display:flex; flex-direction:column; min-width:0;}
+.sto-label{font-size:13.5px; font-weight:700; color:#1c1c22;}
+.sto-sub{font-size:11.5px; color:#888;}
 /* Stitch-count add popover — small, touch-friendly, replaces window.prompt() */
 .stitchcount-popover{
   position:fixed; z-index:500; width:200px;
@@ -673,6 +688,7 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
   font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;
   color:#9a9aa8;border:1.5px solid #e3e3e8;border-radius:6px;z-index:4;cursor:pointer;
 }
+.block-tag.type-section{cursor:default;}
 .block-tag.type-section{color:#3b3bdc;border-color:#c7c7ff;background:#f3f3ff;}
 .block-tag.type-text{color:#8a6d3b;border-color:#e9d9bc;background:#fdf8ef;}
 .block-tag.type-toc{color:#1f7a5c;border-color:#bfe9d9;background:#eefbf5;}

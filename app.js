@@ -846,7 +846,7 @@ function wireSidebar(){
   if(currentTab === "content"){
     el("btnAddInfo").onclick = () => { state.content.info.push({label:"New Field", value:"…"}); render(); markDirty(); };
     el("btnAddText").onclick = () => { addBlock("text"); };
-    el("btnAddSection").onclick = () => { addBlock("section"); };
+    el("btnAddSection").onclick = (e) => { openSectionTypePopover(e.currentTarget); };
     el("btnAddGallery").onclick = () => { addBlock("gallery"); };
     el("btnAddChart").onclick = () => { addBlock("chart"); };
     el("btnAddTable").onclick = () => { addBlock("table"); };
@@ -1012,6 +1012,16 @@ function openConfirmModal(message, onConfirm){
   const close = () => wrap.remove();
   wrap.querySelector("#cfCancel").onclick = close;
   wrap.querySelector("#cfOk").onclick = () => { close(); onConfirm(); };
+}
+// A contextual empty-body placeholder, generated from the section's own
+// heading (e.g. heading "Notions" -> "Add Notions notes here") instead of
+// one generic "Start typing here" for every section regardless of what
+// it's actually for — makes an empty new section read as a clear prompt
+// for THIS section specifically, not a blank unlabeled box.
+function sectionBodyPlaceholder(heading){
+  const h = (heading || "").trim();
+  if(!h || h === "New Section" || h === "New Text Block") return "Start typing here";
+  return `Add ${h} notes here`;
 }
 function blockStyleInline(blk){
   let s = "";
@@ -1581,8 +1591,19 @@ function render(){
       return;
     }
     const tag = blk.type === "section" ? "pattern-section content-block" : "content-block";
-    const isCollapsed = collapsedBlocks.has(i);
-    const collapseBtn = `<button data-action="blk-collapse" data-idx="${i}" title="${isCollapsed ? 'Expand' : 'Collapse'}" class="collapse-btn">${isCollapsed ? '▸' : '▾'}</button>`;
+    // Sections can never end up stuck collapsed with no way to un-collapse
+    // them now that both the button AND the tag-click toggle are disabled
+    // for this type (see collapseBtn below) — forcing this to false here
+    // also covers any pattern saved before this change with a section that
+    // was already collapsed.
+    const isCollapsed = blk.type === "section" ? false : collapsedBlocks.has(i);
+    // Per explicit request, Pattern Sections specifically don't get a
+    // collapse button (still used on every other block type — Text,
+    // Gallery, Chart, Table, Abbreviations, TOC). Collapsing isn't useful
+    // for the thing people are actively reading/editing step-by-step, and
+    // it was one more control cluttering the block-controls row for the
+    // most common content type in the whole document.
+    const collapseBtn = blk.type === "section" ? "" : `<button data-action="blk-collapse" data-idx="${i}" title="${isCollapsed ? 'Expand' : 'Collapse'}" class="collapse-btn">${isCollapsed ? '▸' : '▾'}</button>`;
     if(blk.type === "toc"){
       // Auto-lists every OTHER block with a real heading (section/text —
       // gallery/chart headings are usually just "Photos"/"Chart" and add
@@ -1752,7 +1773,7 @@ function render(){
         <div class="inline-resize-handle" data-id="${img.id}" title="Drag to resize — text reflows live"></div>
       </div>`).join("");
     html += `<div class="${tag}${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
-      <span class="block-tag type-${blk.type}" data-action="blk-collapse" data-idx="${i}">${blk.type === "section" ? "Pattern Section" : "Text Block"}</span>
+      <span class="block-tag type-${blk.type}"${blk.type === "section" ? "" : ` data-action="blk-collapse" data-idx="${i}"`}>${blk.type === "section" ? "Pattern Section" : "Text Block"}</span>
       <div class="block-controls">
         ${collapseBtn}
         <button data-action="blk-photo" data-idx="${i}" title="Add progress photo">🖼️</button>
@@ -1765,7 +1786,7 @@ function render(){
       <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
       <div class="block-inner">
         ${inlineHtml}
-        <div class="body-text" contenteditable="true" data-bind="content.blocks.${i}.body" data-placeholder="Start typing here" style="${blockStyleInline(blk)}">${escapeHtml(blk.body).replace(/\[(\d+)\s*sts?\]/gi, '<span class="stitch-badge">[$1 sts]</span>')}</div>
+        <div class="body-text" contenteditable="true" data-bind="content.blocks.${i}.body" data-placeholder="${escapeHtml(sectionBodyPlaceholder(blk.heading))}" style="${blockStyleInline(blk)}">${escapeHtml(blk.body).replace(/\[(\d+)\s*sts?\]/gi, '<span class="stitch-badge">[$1 sts]</span>')}</div>
       </div>
     </div>`;
     blockChunks.push({html, idx:i});
@@ -2285,6 +2306,46 @@ function wireContentEvents(){
   });
 }
 
+// Section-type chooser popover — shown when "+ Pattern section" is
+// clicked, instead of silently always creating a blank text section.
+// Lets a first-time (or any) user see the other content-block options
+// right at the point of adding one, rather than needing to already know
+// the separate Gallery/Chart/Table buttons exist elsewhere in the panel.
+function openSectionTypePopover(anchorBtn){
+  document.querySelectorAll(".section-type-popover").forEach(p => p.remove());
+  const r = anchorBtn.getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "section-type-popover";
+  pop.style.left = Math.min(r.left, window.innerWidth - 260) + "px";
+  const estHeight = 260;
+  pop.style.top = ((r.bottom + 6 + estHeight <= window.innerHeight) ? r.bottom + 6 : Math.max(10, r.top - estHeight - 6)) + "px";
+  const OPTIONS = [
+    {type:"section", icon:"📄", label:"Pattern Section", sub:"Numbered rounds/rows of instructions"},
+    {type:"table", icon:"📋", label:"Step-by-step Table", sub:"A step of text + a photo next to it, repeated"},
+    {type:"chart", icon:"📊", label:"Chart", sub:"One diagram image + caption"},
+    {type:"gallery", icon:"🖼️", label:"Photo Gallery", sub:"A drag-and-drop grid of photos"}
+  ];
+  pop.innerHTML = OPTIONS.map(o => `
+    <button type="button" class="section-type-opt" data-type="${o.type}">
+      <span class="sto-icon">${o.icon}</span>
+      <span class="sto-text"><span class="sto-label">${o.label}</span><span class="sto-sub">${o.sub}</span></span>
+    </button>`).join("");
+  document.body.appendChild(pop);
+  pop.querySelectorAll("[data-type]").forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      addBlock(btn.dataset.type);
+      pop.remove();
+    };
+  });
+  const closeOnOutside = (ev) => {
+    if(!pop.contains(ev.target) && ev.target !== anchorBtn){
+      pop.remove();
+      document.removeEventListener("pointerdown", closeOnOutside, true);
+    }
+  };
+  setTimeout(() => document.addEventListener("pointerdown", closeOnOutside, true), 0);
+}
 function addBlock(type, atIdx){
   const blk = type === "pagebreak" ? {id:mkId(), type:"pagebreak"}
     : type === "gallery" ? {id:mkId(), type:"gallery", heading:"Photos", images:[]}
@@ -3378,7 +3439,7 @@ const GUIDE_PALETTES = [
 let guideState = {};
 let guideStep = 0;
 const GUIDE_INFO_LABELS = ["Sizing", "Gauge", "Needles", "Hook", "Yarn", "Notions", "Finished Measurements", "Skill Level", "Care"];
-const GUIDE_SECTION_HEADINGS = ["Materials", "Pattern Notes", "Instructions", "Setup", "Body", "Shaping", "Finishing", "Chart", "Care Instructions", "Notes"];
+const GUIDE_SECTION_HEADINGS = ["Materials", "Pattern Notes", "Instructions", "Setup", "Body", "Shaping", "Finishing", "Chart", "Table", "Care Instructions", "Notes"];
 // Two distinct flows sharing one step renderer, picked by the new "mode"
 // step: "Heavy Handed" is the original full flow (palette/zany/lazy/random
 // sliders included) for someone who wants the wizard to make a lot of
@@ -3671,6 +3732,7 @@ function renderGuideStep(){
       <div class="guide-add-row-group">
         <div class="guide-add-row" id="guideAddSection">+ Add a section</div>
         <div class="guide-add-row" id="guideAddChartSection">📊 + Add a Chart section</div>
+        <div class="guide-add-row" id="guideAddTableSection">📋 + Add a Table section</div>
       </div>`;
   } else if(key === "done"){
     body = `
@@ -3837,6 +3899,19 @@ function renderGuideStep(){
     input.type = "file"; input.accept = "image/*";
     input.onchange = () => setChartImageGlobal(chartIdx, input.files[0], renderGuideStep);
     input.click();
+  };
+  // Same pattern as the Chart section button above — a real section row
+  // pre-named "Table" with a table block attached right after it, so it
+  // shows up in this list (table blocks aren't section/text type, same
+  // as chart blocks, so they'd otherwise be invisible here).
+  const addTableSectionBtn = document.getElementById("guideAddTableSection");
+  if(addTableSectionBtn) addTableSectionBtn.onclick = () => {
+    addBlock("section");
+    const secIdx = state.content.blocks.length - 1;
+    state.content.blocks[secIdx].heading = "Table";
+    addBlock("table", secIdx + 1);
+    markDirty();
+    renderGuideStep();
   };
   box.querySelectorAll('[data-sec-photo]').forEach(btn => {
     btn.onclick = () => {
