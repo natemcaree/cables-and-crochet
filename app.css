@@ -1460,6 +1460,11 @@ textarea.guide-input{resize:vertical;font-family:inherit;}
 }
 .sel-toolbar button:hover{background:rgba(255,255,255,.15);}
 .sel-toolbar-sep{width:1px;height:18px;background:rgba(255,255,255,.2);margin:0 2px;}
+.sel-toolbar-font{
+  border:none;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;font-size:12px;
+  height:28px;border-radius:5px;padding:0 6px;max-width:110px;
+}
+.sel-toolbar-font option{color:#1c1c22;}
 .guide-abbrev-box{border:1.5px solid #ececf2;border-radius:10px;padding:12px;background:#fafafc;}
 .guide-abbrev-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
 .guide-abbrev-chip{

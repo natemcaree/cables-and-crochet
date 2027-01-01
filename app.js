@@ -415,14 +415,17 @@ function sanitizeInlineHtml(html){
       walk(child); // recurse BEFORE unwrapping, so nested allowed tags survive
       if(INLINE_HTML_ALLOWED_TAGS.has(tag)){
         // Keep the tag itself, but strip every attribute EXCEPT a
-        // font-size-only inline style (used by the selection toolbar's
-        // A+/A- buttons on a <span>) -- no other style property, class,
-        // href, or data-* is trusted.
+        // font-size and/or font-family inline style (used by the
+        // selection toolbar's A+/A- buttons and font dropdown on a
+        // <span>) -- no other style property, class, href, or data-*
+        // is trusted.
         const fontSize = tag === "SPAN" ? child.style.fontSize : "";
+        const fontFamily = tag === "SPAN" ? child.style.fontFamily : "";
         Array.from(child.attributes).forEach(a => child.removeAttribute(a.name));
         if(tag === "SPAN"){
           if(fontSize) child.style.fontSize = fontSize;
-          else { // a bare <span> with nothing left to justify it — unwrap
+          if(fontFamily) child.style.fontFamily = fontFamily;
+          if(!fontSize && !fontFamily){ // a bare <span> with nothing left to justify it — unwrap
             const frag = document.createDocumentFragment();
             while(child.firstChild) frag.appendChild(child.firstChild);
             child.replaceWith(frag);
@@ -560,7 +563,12 @@ function setupSelectionToolbar(){
         <button type="button" data-sel-cmd="underline" title="Underline"><u>U</u></button>
         <span class="sel-toolbar-sep"></span>
         <button type="button" data-sel-cmd="size-down" title="Decrease font size">A-</button>
-        <button type="button" data-sel-cmd="size-up" title="Increase font size">A+</button>`;
+        <button type="button" data-sel-cmd="size-up" title="Increase font size">A+</button>
+        <span class="sel-toolbar-sep"></span>
+        <select class="sel-toolbar-font" title="Change font">
+          <option value="">Font…</option>
+          ${FONT_OPTIONS.map(f => `<option value="${escapeHtml(f.value)}">${escapeHtml(f.label)}</option>`).join("")}
+        </select>`;
       document.body.appendChild(__selToolbarEl);
       __selToolbarEl.querySelectorAll("[data-sel-cmd]").forEach(btn => {
         // mousedown (not click) so it fires BEFORE the field loses focus
@@ -570,8 +578,47 @@ function setupSelectionToolbar(){
           applySelectionCommand(btn.dataset.selCmd, hostEl);
         });
       });
+      // "in Canva when I highlight text there is a change font button ...
+      // then there is a sequential button that asks if i want to change
+      // all fonts. Can we add that?" -- a <select> (not a mousedown-based
+      // button, since a native select needs its own click/focus to open)
+      // applies the chosen font to just the highlighted selection first
+      // (same span-wrap approach as the existing A+/A- size buttons), then
+      // offers the Canva-style "apply everywhere too?" follow-up via the
+      // app's existing openConfirmModal helper (never a native confirm()
+      // -- silently no-ops in iPad/PWA mode, see the dialog-safety note
+      // elsewhere in this file) rather than a second bespoke popup.
+      // The select's own mousedown/focus steals the live text Selection
+      // in most browsers before "change" ever fires (a native <select>
+      // needs real focus to open, so -- unlike the other buttons above --
+      // this one can't preventDefault its mousedown without breaking the
+      // dropdown itself) -- capture+clone the Range on mousedown, BEFORE
+      // that happens, and restore it at change time instead of trusting
+      // window.getSelection() to still hold anything useful by then.
+      let capturedFontRange = null;
+      const fontSelect = __selToolbarEl.querySelector(".sel-toolbar-font");
+      fontSelect.addEventListener("mousedown", () => {
+        const curSel = window.getSelection();
+        if(curSel && curSel.rangeCount && !curSel.isCollapsed) capturedFontRange = curSel.getRangeAt(0).cloneRange();
+      });
+      fontSelect.addEventListener("change", (e) => {
+        const fontValue = e.target.value;
+        e.target.value = "";
+        if(!fontValue) return;
+        if(capturedFontRange){
+          const curSel = window.getSelection();
+          curSel.removeAllRanges();
+          curSel.addRange(capturedFontRange);
+        }
+        const fontLabel = (FONT_OPTIONS.find(f => f.value === fontValue) || {}).label || "this font";
+        applySelectionCommand("font", hostEl, fontValue);
+        openConfirmModal(`Also change the WHOLE pattern's font to ${fontLabel}?`, () => {
+          state.design.bodyFont = fontValue;
+          applyDesign(); render(); markDirty();
+        });
+      });
     }
-    const toolbarWidth = 190;
+    const toolbarWidth = 300;
     __selToolbarEl.style.left = Math.max(4, Math.min(rect.left + rect.width/2 - toolbarWidth/2, window.innerWidth - toolbarWidth - 4)) + "px";
     __selToolbarEl.style.top = Math.max(4, rect.top - 46) + "px";
   });
@@ -649,7 +696,7 @@ document.addEventListener("keydown", (e) => {
   }
   hostEl.dispatchEvent(new Event("input", {bubbles:true}));
 });
-function applySelectionCommand(cmd, hostEl){
+function applySelectionCommand(cmd, hostEl, extra){
   if(cmd === "bold" || cmd === "italic" || cmd === "underline"){
     document.execCommand(cmd);
   } else if(cmd === "size-up" || cmd === "size-down"){
@@ -671,6 +718,22 @@ function applySelectionCommand(cmd, hostEl){
       sel.removeAllRanges();
       sel.addRange(newRange);
     } catch(e){ /* a selection spanning mismatched tag boundaries can throw — no-op rather than corrupt the content */ }
+  } else if(cmd === "font"){
+    // Same span-wrap approach as size-up/size-down above, but sets
+    // font-family instead of font-size. sanitizeInlineHtml() already
+    // only ever preserved a SPAN's font-size inline style (see its own
+    // comment) -- extended there too so this survives the same strip
+    // pass every other edit already goes through.
+    const sel = window.getSelection();
+    if(!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    const span = document.createElement("span");
+    span.style.fontFamily = extra;
+    try{
+      span.appendChild(range.extractContents());
+      range.insertNode(span);
+      sel.removeAllRanges();
+    } catch(e){ /* see size-up/size-down's identical catch above */ }
   }
   hostEl.dispatchEvent(new Event("input", {bubbles:true}));
 }
@@ -3123,9 +3186,17 @@ function addFilesAtPosition(files, x, y){
       const finish = () => {
         if(!state.images) state.images = [];
         state.images.push({
+          // "can it default to squared edges instead of rounded" --
+          // this is the actual click-to-place "Add photo" path a user
+          // hits from the floating + menu, so it's the one that matters
+          // for what a fresh upload looks like by default. Was
+          // shape:"polaroid" (a white card + shadow, not a plain square
+          // photo) -- switched to "square" (photo-clip border-radius:0,
+          // no card/frame) per explicit request. Still fully changeable
+          // afterward via the image toolbar's shape picker.
           id: mkId(), src: reader.result, caption:"", mode:"overlay",
           x: x + i*26, y: y + i*26, w: 180, rotation: Math.round(Math.random()*10-5),
-          shape:"polaroid", frame: "none", z: state.images.length + 1
+          shape:"square", frame: "none", z: state.images.length + 1
         });
         render(); markDirty();
         // Same as the cover-photo uploader: open the editor right away for
@@ -3980,6 +4051,27 @@ document.addEventListener("keydown", (e) => {
   if(typing) return; // let normal text-editing undo/redo happen inside fields
   if((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z"){ e.preventDefault(); undo(); }
   else if((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))){ e.preventDefault(); redo(); }
+});
+// "When I click on a sticker and press my delete key nothing happens.
+// But I can manually X out of them fine" -- there was genuinely no
+// Delete/Backspace key handler anywhere in the app; the imgbar's own
+// "X" button (data-act="del") was the ONLY way to remove a selected
+// overlay image/sticker. Mirrors that exact same removal logic here,
+// guarded by the same typing/field-focus check as undo/redo above (so
+// Backspace still works normally while editing text anywhere) and by
+// selectedImageId actually being set (so Delete/Backspace do nothing
+// when no image/sticker is currently selected, matching what the X
+// button itself requires to make sense of which item to remove).
+document.addEventListener("keydown", (e) => {
+  if(e.key !== "Delete" && e.key !== "Backspace") return;
+  const tag = (e.target.tagName || "").toLowerCase();
+  const typing = tag === "input" || tag === "textarea" || e.target.isContentEditable;
+  if(typing) return;
+  if(!selectedImageId) return;
+  e.preventDefault();
+  state.images = state.images.filter(i => i.id !== selectedImageId);
+  selectedImageId = null;
+  renderImages(); renderSidebar(); markDirty();
 });
 
 document.getElementById("sampleSelect").onchange = (e) => {
