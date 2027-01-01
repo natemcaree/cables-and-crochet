@@ -409,8 +409,8 @@ function renderStyleTab(){
   <div class="group no-collapse">
     <div class="group-label">Craft</div>
     <div class="craft-toggle">
-      <button class="craft-btn${state.design.craft==="knitting"?' active':''}" data-craft="knitting">🧶 Knitting</button>
-      <button class="craft-btn${state.design.craft==="crochet"?' active':''}" data-craft="crochet">🪝 Crochet</button>
+      <button class="craft-btn${state.design.craft==="knitting"?' active':''}" data-craft="knitting">🥢 Knitting</button>
+      <button class="craft-btn${state.design.craft==="crochet"?' active':''}" data-craft="crochet">🧶 Crochet</button>
       <button class="craft-btn${state.design.craft==="both"||!state.design.craft?' active':''}" data-craft="both">Both</button>
     </div>
     <p class="hint">Tailors craft-specific features (like inline stitch-count tags, which matter far more in crochet, and which abbreviations show first) to what you're actually writing. Doesn't change any text you've already typed.</p>
@@ -3630,8 +3630,8 @@ function renderGuideStep(){
       ${stepLabel}
       <h2 class="guide-question">Is this a knitting or crochet pattern?</h2>
       <div class="guide-options">
-        <div class="guide-opt ${guideState.craft==='knit'?'selected':''}" data-set="craft" data-v="knit">🧶 Knitting</div>
-        <div class="guide-opt ${guideState.craft==='crochet'?'selected':''}" data-set="craft" data-v="crochet">🪡 Crochet</div>
+        <div class="guide-opt ${guideState.craft==='knit'?'selected':''}" data-set="craft" data-v="knit">🥢 Knitting</div>
+        <div class="guide-opt ${guideState.craft==='crochet'?'selected':''}" data-set="craft" data-v="crochet">🧶 Crochet</div>
       </div>`;
   } else if(key === "palette"){
     const swatchRows = GUIDE_PALETTES.map((p,i) => `
