@@ -3679,7 +3679,7 @@ function renderGuideStep(){
             <button data-reorder="info-down" data-idx="${i}" title="Move down" ${i===infoList.length-1?"disabled":""}>↓</button>
           </div>
         </div>
-        <textarea class="guide-input guide-input-value" data-info-value="${i}" placeholder="e.g. One Size — fits 54–58 cm head circumference" rows="2">${escapeHtml(item.value)}</textarea>
+        <textarea class="guide-input guide-input-value" data-info-value="${i}" placeholder="e.g. One Size — fits 54–58 cm head circumference" rows="4">${escapeHtml(item.value)}</textarea>
       </div>`;
     }).join("");
     body = `
