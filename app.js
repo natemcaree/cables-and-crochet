@@ -573,14 +573,29 @@ function setupSelectionToolbar(){
         <button type="button" data-sel-cmd="italic" title="Italic"><i>I</i></button>
         <button type="button" data-sel-cmd="underline" title="Underline"><u>U</u></button>
         <span class="sel-toolbar-sep"></span>
-        <button type="button" data-sel-cmd="size-down" title="Decrease font size">A-</button>
-        <button type="button" data-sel-cmd="size-up" title="Increase font size">A+</button>
+        <button type="button" class="sel-toolbar-step" data-sel-cmd="size-down" title="Decrease font size">−</button>
+        <input type="number" class="sel-toolbar-size-input" min="8" max="72" title="Font size (px)">
+        <button type="button" class="sel-toolbar-step" data-sel-cmd="size-up" title="Increase font size">+</button>
         <span class="sel-toolbar-sep"></span>
         <select class="sel-toolbar-font" title="Change font">
-          <option value="">Font…</option>
+          <option value="">Page default</option>
           ${FONT_OPTIONS.map(f => `<option value="${escapeHtml(f.value)}">${escapeHtml(f.label)}</option>`).join("")}
         </select>`;
       document.body.appendChild(__selToolbarEl);
+      // "can the font adjustment just be a typing box? and then next to
+      // it a + or - button" -- replaced the old fixed A-/A+ step-only
+      // buttons with a real number input showing the ACTUAL current px
+      // size (updated below on every selectionchange, not just once at
+      // creation -- the old version never updated anything after first
+      // building the toolbar, which is also why the font dropdown always
+      // looked like nothing was selected regardless of the real
+      // selection: "it's not detecting what font is actually used, it
+      // always says page default even when it's not"). The +/- buttons
+      // keep the original safe mousedown-preventDefault pattern (no
+      // focus steal at all, so no risk of the selection-collapse issue
+      // the <select>/<input> below need a workaround for); both read
+      // AND write the same input field so typing and the buttons always
+      // agree on the current value.
       __selToolbarEl.querySelectorAll("[data-sel-cmd]").forEach(btn => {
         // mousedown (not click) so it fires BEFORE the field loses focus
         // and the browser's current selection collapses/clears.
@@ -589,38 +604,39 @@ function setupSelectionToolbar(){
           applySelectionCommand(btn.dataset.selCmd, hostEl);
         });
       });
-      // "in Canva when I highlight text there is a change font button ...
-      // then there is a sequential button that asks if i want to change
-      // all fonts. Can we add that?" -- a <select> (not a mousedown-based
-      // button, since a native select needs its own click/focus to open)
-      // applies the chosen font to just the highlighted selection first
-      // (same span-wrap approach as the existing A+/A- size buttons), then
-      // offers the Canva-style "apply everywhere too?" follow-up via the
-      // app's existing openConfirmModal helper (never a native confirm()
-      // -- silently no-ops in iPad/PWA mode, see the dialog-safety note
-      // elsewhere in this file) rather than a second bespoke popup.
-      // The select's own mousedown/focus steals the live text Selection
-      // in most browsers before "change" ever fires (a native <select>
-      // needs real focus to open, so -- unlike the other buttons above --
-      // this one can't preventDefault its mousedown without breaking the
-      // dropdown itself) -- capture+clone the Range on mousedown, BEFORE
-      // that happens, and restore it at change time instead of trusting
-      // window.getSelection() to still hold anything useful by then.
-      let capturedFontRange = null;
-      const fontSelect = __selToolbarEl.querySelector(".sel-toolbar-font");
-      fontSelect.addEventListener("mousedown", () => {
+      // The select AND the size input both need real focus to be usable
+      // (a native <select> to open its dropdown; an <input> to be typed
+      // into) -- focusing either COLLAPSES the live text Selection in
+      // most browsers, unlike the buttons above (which preventDefault
+      // their own mousedown specifically to dodge this). Capture+clone
+      // the Range on mousedown, BEFORE that collapse happens, and
+      // restore it right before applying a change -- shared by both
+      // controls below since they have the identical problem.
+      let capturedRange = null;
+      const captureRange = () => {
         const curSel = window.getSelection();
-        if(curSel && curSel.rangeCount && !curSel.isCollapsed) capturedFontRange = curSel.getRangeAt(0).cloneRange();
+        if(curSel && curSel.rangeCount && !curSel.isCollapsed) capturedRange = curSel.getRangeAt(0).cloneRange();
+      };
+      const restoreRange = () => {
+        if(!capturedRange) return;
+        const curSel = window.getSelection();
+        curSel.removeAllRanges();
+        curSel.addRange(capturedRange);
+      };
+      const sizeInput = __selToolbarEl.querySelector(".sel-toolbar-size-input");
+      sizeInput.addEventListener("mousedown", captureRange);
+      sizeInput.addEventListener("change", () => {
+        const px = Math.max(8, Math.min(72, parseInt(sizeInput.value, 10) || 15));
+        sizeInput.value = px;
+        restoreRange();
+        applySelectionCommand("set-size", hostEl, px);
       });
+      const fontSelect = __selToolbarEl.querySelector(".sel-toolbar-font");
+      fontSelect.addEventListener("mousedown", captureRange);
       fontSelect.addEventListener("change", (e) => {
         const fontValue = e.target.value;
-        e.target.value = "";
         if(!fontValue) return;
-        if(capturedFontRange){
-          const curSel = window.getSelection();
-          curSel.removeAllRanges();
-          curSel.addRange(capturedFontRange);
-        }
+        restoreRange();
         const fontLabel = (FONT_OPTIONS.find(f => f.value === fontValue) || {}).label || "this font";
         applySelectionCommand("font", hostEl, fontValue);
         openConfirmModal(`Also change the WHOLE pattern's font to ${fontLabel}?`, () => {
@@ -628,6 +644,29 @@ function setupSelectionToolbar(){
           applyDesign(); render(); markDirty();
         });
       });
+    }
+    // Refresh the size input + font select to reflect the ACTUAL current
+    // selection EVERY time (not just when the toolbar is first created) --
+    // this is the real fix for "it always says page default even when
+    // it's not": the old version set these controls up once and never
+    // touched them again. getComputedStyle resolves inherited/CSS-var
+    // font-size correctly regardless of whether it came from an inline
+    // span override or the page-wide default. Font-family matching
+    // normalizes quote style (computed style often uses double quotes,
+    // FONT_OPTIONS stores single) and compares only the FIRST font in
+    // the stack, since that's the only part a user's own selection would
+    // usually have overridden.
+    {
+      const anchorEl = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+      const cs = getComputedStyle(anchorEl);
+      const curPx = Math.round(parseFloat(cs.fontSize) || 15);
+      const sizeInput = __selToolbarEl.querySelector(".sel-toolbar-size-input");
+      if(document.activeElement !== sizeInput) sizeInput.value = curPx;
+      const firstFont = f => (f || "").split(",")[0].trim().replace(/^["']|["']$/g, "").toLowerCase();
+      const curFirstFont = firstFont(cs.fontFamily);
+      const matched = FONT_OPTIONS.find(f => firstFont(f.value) === curFirstFont);
+      const fontSelect = __selToolbarEl.querySelector(".sel-toolbar-font");
+      if(document.activeElement !== fontSelect) fontSelect.value = matched ? matched.value : "";
     }
     const toolbarWidth = 300;
     __selToolbarEl.style.left = Math.max(4, Math.min(rect.left + rect.width/2 - toolbarWidth/2, window.innerWidth - toolbarWidth - 4)) + "px";
@@ -710,13 +749,13 @@ document.addEventListener("keydown", (e) => {
 function applySelectionCommand(cmd, hostEl, extra){
   if(cmd === "bold" || cmd === "italic" || cmd === "underline"){
     document.execCommand(cmd);
-  } else if(cmd === "size-up" || cmd === "size-down"){
+  } else if(cmd === "size-up" || cmd === "size-down" || cmd === "set-size"){
     const sel = window.getSelection();
     if(!sel || sel.rangeCount === 0) return;
     const range = sel.getRangeAt(0);
     const anchorEl = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
     const currentPx = parseFloat(getComputedStyle(anchorEl).fontSize) || 15;
-    const nextPx = Math.max(10, Math.min(32, currentPx + (cmd === "size-up" ? 2 : -2)));
+    const nextPx = cmd === "set-size" ? extra : Math.max(8, Math.min(72, currentPx + (cmd === "size-up" ? 2 : -2)));
     const span = document.createElement("span");
     span.style.fontSize = nextPx + "px";
     try{
@@ -4214,9 +4253,27 @@ function openGuide(){
   // genuine blank slate whenever the loaded pattern still matches an
   // unmodified demo preset's title+byline. Already-customized content
   // (a changed title/byline) is left completely untouched.
+  // CONFIRMED DATA-LOSS BUG, fixed: title+byline alone is not enough to
+  // call something "untouched" -- a real user who kept the sample's
+  // default title (e.g. never bothered renaming "Beanie") but had
+  // already typed real info-box fields and real section content got
+  // EVERYTHING silently wiped the instant they opened Guide Me, with no
+  // confirmation and no way back short of undo. Now also requires the
+  // actual info array AND every section/text block's heading+body to
+  // still exactly match the untouched preset's own values -- only a
+  // genuinely never-touched pattern (fresh load, zero edits anywhere)
+  // still gets the intended blank-wizard treatment; any real edit to
+  // info or section content, even with the title left as-is, is now
+  // left completely alone.
   const isUntouchedDemo = ["twisted"].some(key => {
     const p = PRESETS[key] && PRESETS[key].content;
-    return p && p.title === state.content.title && p.byline === state.content.byline;
+    if(!p || p.title !== state.content.title || p.byline !== state.content.byline) return false;
+    const sameInfo = JSON.stringify(state.content.info) === JSON.stringify(p.info);
+    const presetSections = p.blocks.filter(b => b.type === "section" || b.type === "text");
+    const curSections = state.content.blocks.filter(b => b.type === "section" || b.type === "text");
+    const sameSections = curSections.length === presetSections.length &&
+      curSections.every((b, i) => b.heading === presetSections[i].heading && b.body === presetSections[i].body);
+    return sameInfo && sameSections;
   });
   if(isUntouchedDemo){
     state.content.info = [];
