@@ -1033,7 +1033,23 @@ function setChartImageGlobal(blkIdx, file, onDone){
   const blk = state.content.blocks[blkIdx];
   if(!blk || blk.type !== "chart" || !file) return;
   const reader = new FileReader();
-  reader.onload = () => { blk.image = reader.result; reflowPageBreaks(); if(onDone) onDone(); };
+  reader.onload = () => {
+    blk.image = reader.result;
+    reflowPageBreaks();
+    // render()'s pagination pass measures real DOM height synchronously,
+    // right after this <img> is inserted — but an <img src="..."> (even a
+    // data: URL) doesn't necessarily have its natural size available at
+    // that exact instant, so the very first pagination pass can measure
+    // this block as shorter than it actually is and let it overflow past
+    // the page it landed on. Once the browser finishes decoding it (the
+    // 'load' event, or immediately if it's already `.complete`), repaginate
+    // once more with the REAL height now known.
+    const imgEl = document.querySelector(`#block-${blk.id} .chart-image-wrap img`);
+    if(imgEl && !imgEl.complete){
+      imgEl.addEventListener("load", () => reflowPageBreaks(), { once: true });
+    }
+    if(onDone) onDone();
+  };
   reader.readAsDataURL(file);
 }
 // Same sharing rationale as setChartImageGlobal above — the block-controls
@@ -1560,10 +1576,11 @@ function render(){
         <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
         <div class="block-inner">
           ${blk.image ? `
-            <div class="chart-image-wrap">
+            <div class="chart-image-wrap" style="width:${blk.chartWidth || 60}%;">
               <img src="${blk.image}">
               <button class="chart-replace" data-blk="${i}" title="Replace image">⟳ Replace</button>
               <button class="chart-remove" data-blk="${i}" title="Remove image">✕</button>
+              <div class="chart-resize-handle" data-blk="${i}" title="Drag to resize"></div>
             </div>` : `<div class="gallery-dropzone chart-dropzone" data-chart="${i}">+ Upload chart image</div>`}
           <div class="chart-caption" contenteditable="true" data-bind="content.blocks.${i}.caption">${escapeHtml(blk.caption || "Chart caption / key…")}</div>
         </div>
@@ -1937,6 +1954,40 @@ function wireContentEvents(){
     });
   });
 
+  // Chart images previously had NO way to resize at all (just max-width:100%
+  // of the content column, always) — drag-to-resize as a PERCENTAGE of the
+  // block's own width (not a fixed px like inline images) since a chart
+  // block always spans the full content column, there's no surrounding text
+  // to reflow around. Re-paginates on release (not during the drag itself,
+  // for responsiveness) since a chart's height changing can push later
+  // content onto a different page.
+  document.querySelectorAll(".chart-resize-handle").forEach(handle => {
+    handle.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const blk = state.content.blocks[+handle.dataset.blk];
+      const wrap = handle.closest(".chart-image-wrap");
+      if(!blk || !wrap) return;
+      const containerWidth = wrap.parentElement.getBoundingClientRect().width;
+      const startX = e.clientX;
+      const origPct = blk.chartWidth || 60;
+      handle.setPointerCapture(e.pointerId);
+      function onMove(ev){
+        const deltaPct = ((ev.clientX - startX) / containerWidth) * 100;
+        blk.chartWidth = Math.max(20, Math.min(100, origPct + deltaPct));
+        wrap.style.width = blk.chartWidth + "%";
+      }
+      function onUp(){
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onUp);
+        reflowPageBreaks();
+      }
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", onUp);
+      handle.addEventListener("pointercancel", onUp);
+    });
+  });
+
   // inline image toolbar: flip side / pop back to free-floating / delete —
   // inline images previously had ONLY the resize handle and no way to move
   // or remove them at all once placed.
@@ -1978,7 +2029,7 @@ function wireContentEvents(){
 function addBlock(type, atIdx){
   const blk = type === "pagebreak" ? {id:mkId(), type:"pagebreak"}
     : type === "gallery" ? {id:mkId(), type:"gallery", heading:"Photos", images:[]}
-    : type === "chart" ? {id:mkId(), type:"chart", heading:"Chart", image:null, caption:""}
+    : type === "chart" ? {id:mkId(), type:"chart", heading:"Chart", image:null, caption:"", chartWidth:60}
     : type === "toc" ? {id:mkId(), type:"toc", heading:"Table of Contents"}
     : {id:mkId(), type, heading: type==="section" ? "New Section" : "New Text Block", body: ""};
   if(atIdx === undefined || atIdx === null || atIdx < 0 || atIdx > state.content.blocks.length){
@@ -3530,3 +3581,16 @@ window.addEventListener("orientationchange", () => setTimeout(updateGuides, 200)
 if(document.fonts && document.fonts.ready){
   document.fonts.ready.then(() => reflowPageBreaks());
 }
+// Same race as fonts above, for images: the initial pagination pass
+// measures real DOM height right after render(), but an <img> (chart
+// images especially — often the tallest element in a section) doesn't
+// necessarily have its natural size resolved at that exact instant on
+// first load, even from a data: URL. One follow-up repagination once every
+// image already in the DOM has actually finished decoding (or failed —
+// .catch(()=>{}) so one broken image doesn't block the others) self-
+// corrects any page that got a stale short-image measurement.
+Promise.all(
+  Array.from(document.querySelectorAll("img")).map(img =>
+    img.complete ? Promise.resolve() : new Promise(res => { img.addEventListener("load", res, {once:true}); img.addEventListener("error", res, {once:true}); })
+  )
+).then(() => reflowPageBreaks());
