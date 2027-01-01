@@ -3221,7 +3221,7 @@ const GUIDE_PALETTES = [
 let guideState = {};
 let guideStep = 0;
 const GUIDE_INFO_LABELS = ["Sizing", "Gauge", "Needles", "Hook", "Yarn", "Notions", "Finished Measurements", "Skill Level", "Care"];
-const GUIDE_SECTION_HEADINGS = ["Materials", "Pattern Notes", "Instructions", "Setup", "Body", "Shaping", "Finishing", "Care Instructions", "Notes"];
+const GUIDE_SECTION_HEADINGS = ["Materials", "Pattern Notes", "Instructions", "Setup", "Body", "Shaping", "Finishing", "Chart", "Care Instructions", "Notes"];
 // Two distinct flows sharing one step renderer, picked by the new "mode"
 // step: "Heavy Handed" is the original full flow (palette/zany/lazy/random
 // sliders included) for someone who wants the wizard to make a lot of
@@ -3511,7 +3511,10 @@ function renderGuideStep(){
       <h2 class="guide-question">Write your pattern sections</h2>
       <p class="hint" style="margin-top:-6px;">Materials, instructions, finishing, care — add as many as you need, in any order. You can always restructure these later in the Content tab.</p>
       <div class="guide-section-list">${rows || '<p class="hint">No sections yet — add your first one below.</p>'}</div>
-      <div class="guide-add-row" id="guideAddSection">+ Add a section</div>`;
+      <div class="guide-add-row-group">
+        <div class="guide-add-row" id="guideAddSection">+ Add a section</div>
+        <div class="guide-add-row" id="guideAddChartSection">📊 + Add a Chart section</div>
+      </div>`;
   } else if(key === "done"){
     body = `
       <h2 class="guide-question">🎉 All set!</h2>
@@ -3657,6 +3660,28 @@ function renderGuideStep(){
   if(addSectionBtn) addSectionBtn.onclick = () => {
     addBlock("section");
     renderGuideStep();
+  };
+  // A dedicated "Chart section" — rather than just silently inserting a
+  // bare chart block with no section row around it (which would have no
+  // heading/caption and wouldn't show up in this list at all, since the
+  // list only shows section/text blocks), this adds a real section row
+  // pre-named "Chart" with a chart block already attached right after it
+  // — same underlying mechanism as the per-section "Add chart" button,
+  // just for when someone wants a chart as its OWN section rather than
+  // attached to an existing one.
+  const addChartSectionBtn = document.getElementById("guideAddChartSection");
+  if(addChartSectionBtn) addChartSectionBtn.onclick = () => {
+    addBlock("section");
+    const secIdx = state.content.blocks.length - 1;
+    state.content.blocks[secIdx].heading = "Chart";
+    addBlock("chart", secIdx + 1);
+    const chartIdx = secIdx + 1;
+    markDirty();
+    renderGuideStep();
+    const input = document.createElement("input");
+    input.type = "file"; input.accept = "image/*";
+    input.onchange = () => setChartImageGlobal(chartIdx, input.files[0], renderGuideStep);
+    input.click();
   };
   box.querySelectorAll('[data-sec-photo]').forEach(btn => {
     btn.onclick = () => {
