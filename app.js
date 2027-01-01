@@ -4095,6 +4095,22 @@ function finishGuide(){
   renderSidebar(); render(); reflowPageBreaks(); markDirty();
 }
 let __lastRenderedGuideStep = null;
+// "There is no feedback for when I hit add table. It works but I don't
+// know when I hit it" -- the wizard's sections list can be long enough
+// that a freshly-added row lands below the current scroll position with
+// nothing drawing the eye to it, so the click feels like it did nothing
+// even though it worked. Scrolls the new row into view and gives it a
+// brief highlight pulse so the action is unmistakable.
+function flashNewGuideRow(blkIdx){
+  setTimeout(() => {
+    const anchor = document.querySelector(`[data-media-rm="${blkIdx}"], [data-sec-heading="${blkIdx}"]`);
+    const row = anchor && anchor.closest(".guide-section-row, .guide-media-row");
+    if(!row) return;
+    row.scrollIntoView({block:"center", behavior:"smooth"});
+    row.classList.add("guide-row-added-flash");
+    setTimeout(() => row.classList.remove("guide-row-added-flash"), 1200);
+  }, 0);
+}
 function renderGuideStep(){
   const box = document.getElementById("guideBox");
   // Preserve scroll position across the innerHTML rebuild below -- every
@@ -4236,13 +4252,20 @@ function renderGuideStep(){
     // split into a completely separate list below the section rows,
     // which broke chronological order visually (added first, but always
     // rendered last) -- per explicit feedback this is now one list.
+    // Table blocks always get their own row now -- the "attached to a
+    // preceding section" exclusion only ever made sense for the old
+    // per-section "Add chart" button (removed), which could leave a
+    // chart immediately following its owning section with no visible
+    // row of its own. Tables are ALWAYS created standalone via the
+    // "+ Add a Table section" button, appended to the end of the list --
+    // which in virtually every real pattern lands right after an
+    // existing section/text block, so the old exclusion check silently
+    // hid every freshly-added table from this list entirely (not just a
+    // feedback/scroll problem -- the row genuinely never rendered here
+    // at all, even though the block was correctly added to state and
+    // showed up fine on the main canvas).
     const guideItems = (state.content.blocks || []).map((b, i) => ({b, i})).filter(o => {
-      if(o.b.type === "section" || o.b.type === "text") return true;
-      if(o.b.type === "chart" || o.b.type === "table"){
-        const prev = state.content.blocks[o.i - 1];
-        return !(prev && (prev.type === "section" || prev.type === "text"));
-      }
-      return false;
+      return o.b.type === "section" || o.b.type === "text" || o.b.type === "table";
     });
     const rows = guideItems.map(({b: blk, i: idx}, si) => {
       const isFirst = si === 0, isLast = si === guideItems.length - 1;
@@ -4387,23 +4410,17 @@ function renderGuideStep(){
         if(j < 0 || j >= list.length) return;
         [list[idx], list[j]] = [list[j], list[idx]];
       } else {
-        // Section/text/standalone-chart/standalone-table blocks all live
-        // mixed in with other block types (pagebreaks, toc, abbrev,
-        // gallery, attached chart/table) at the top content level, so
-        // "up"/"down" here means "swap with the nearest OTHER item that
-        // also shows as its own row in this wizard list", not simply
-        // idx±1 in the raw blocks array. A chart/table block ATTACHED to
-        // a section (i.e. shows as that section's own "Chart added"
-        // badge, not a separate row) is deliberately excluded — it isn't
-        // a reorderable row of its own here.
+        // Section/text/standalone-table blocks all live mixed in with
+        // other block types (pagebreaks, toc, abbrev, gallery) at the
+        // top content level, so "up"/"down" here means "swap with the
+        // nearest OTHER item that also shows as its own row in this
+        // wizard list", not simply idx±1 in the raw blocks array. Tables
+        // are always standalone now (no more "attached to a section"
+        // concept — that only existed for the removed per-section chart
+        // button), so every table always counts as its own eligible row.
         const blocks = state.content.blocks;
         const eligible = blocks.map((b,i) => ({b,i})).filter(o => {
-          if(o.b.type === "section" || o.b.type === "text") return true;
-          if(o.b.type === "chart" || o.b.type === "table"){
-            const prev = blocks[o.i - 1];
-            return !(prev && (prev.type === "section" || prev.type === "text"));
-          }
-          return false;
+          return o.b.type === "section" || o.b.type === "text" || o.b.type === "table";
         });
         const pos = eligible.findIndex(o => o.i === idx);
         const targetPos = dir === "sec-up" ? pos-1 : pos+1;
@@ -4534,7 +4551,9 @@ function renderGuideStep(){
   const addSectionBtn = document.getElementById("guideAddSection");
   if(addSectionBtn) addSectionBtn.onclick = () => {
     addBlock("section");
+    const newIdx = state.content.blocks.length - 1;
     renderGuideStep();
+    flashNewGuideRow(newIdx);
   };
   // Same fix as the (removed) Chart button above — no wrapper section,
   // just the real table block directly (it already has its own editable
@@ -4542,8 +4561,10 @@ function renderGuideStep(){
   const addTableSectionBtn = document.getElementById("guideAddTableSection");
   if(addTableSectionBtn) addTableSectionBtn.onclick = () => {
     addBlock("table");
+    const newIdx = state.content.blocks.length - 1;
     markDirty();
     renderGuideStep();
+    flashNewGuideRow(newIdx);
   };
   box.querySelectorAll('[data-media-rm]').forEach(btn => {
     btn.onclick = () => {
