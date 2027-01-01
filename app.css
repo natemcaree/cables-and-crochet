@@ -1338,7 +1338,7 @@ body.sim-print-measure .block-tag{
    above, which the Photo Editor and other modals also use and weren't
    reported as hard to scroll) -- extra outer padding plus taller gaps
    between rows below gives real breathing room to grab for scrolling. */
-#guideBox{padding:48px 44px;}
+#guideBox{padding:48px 88px;}
 /* Bumped up per explicit feedback ("still hard to see and type into") --
    760px read as cramped once a pattern has several sections each with
    their own heading-select + textarea + media-row stacked in view. */
