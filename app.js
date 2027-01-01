@@ -2211,20 +2211,22 @@ function render(){
   const overviewHtml = `<h1 class="overview-title style-${d.overviewTitleStyle}">Overview</h1>
     <div class="overview-grid info-wrap" id="overviewGrid">
       ${c.info.map((item, i) => `
-      <div class="overview-card info-item" data-idx="${i}">
+      <div class="overview-card info-item" data-idx="${i}"${item.widthPx ? ` style="flex-basis:${item.widthPx}px;width:${item.widthPx}px;"` : ""}>
         <button class="rm" data-action="rm-info" data-idx="${i}">✕</button>
         <label class="overview-card-label" contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
         <div class="overview-card-value val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
+        <div class="info-resize-handle" data-info-resize="${i}" title="Drag to resize"></div>
       </div>`).join("")}
     </div>
     <div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
 
   const infoWrapHtml = `<div class="info-wrap" id="infoWrap">
     ${c.info.map((item, i) => `
-    <div class="info-item" data-idx="${i}">
+    <div class="info-item" data-idx="${i}"${item.widthPx ? ` style="flex-basis:${item.widthPx}px;width:${item.widthPx}px;"` : ""}>
       <button class="rm" data-action="rm-info" data-idx="${i}">✕</button>
       <label contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
       <div class="val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
+      <div class="info-resize-handle" data-info-resize="${i}" title="Drag to resize"></div>
     </div>`).join("")}
     </div><div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
 
@@ -2642,6 +2644,47 @@ function wireContentEvents(){
 
   const addInfoBtn = document.getElementById("addInfoBtn");
   if(addInfoBtn) addInfoBtn.onclick = () => { state.content.info.push({label:"New Field", value:"…"}); reflowPageBreaks(); };
+
+  // "Maybe even letting the user resize the box the[m]selves" -- drags
+  // an info-item's own flex-basis/width directly (the OTHER half of this
+  // request, auto-sizing-to-content instead of a forced-equal grid
+  // stretch, is a CSS-only change: see the .info-wrap.style-* rules in
+  // app.css). Same pointerdown/move/up + getCanvasScale() drag-math
+  // pattern as every other resize handle in this app (inline photo,
+  // chart, caption rotate) -- divides the raw pointer delta by the
+  // current canvas zoom so dragging tracks 1:1 with the cursor even when
+  // the page is scaled down to fit a narrow viewport. Clamped to a
+  // sane 100-640px range; applies live to BOTH the compact info-item
+  // and the full-page overview-card copy of the SAME underlying
+  // content.info[idx] entry, since the .info-resize-handle's
+  // data-info-resize index addresses the shared array either way.
+  document.querySelectorAll("[data-info-resize]").forEach(handle => {
+    handle.addEventListener("pointerdown", (e) => {
+      e.stopPropagation(); e.preventDefault();
+      const idx = +handle.dataset.infoResize;
+      const item = state.content.info[idx];
+      if(!item) return;
+      const itemEl = handle.closest(".info-item");
+      const startX = e.clientX;
+      const startW = itemEl.getBoundingClientRect().width;
+      const scale = getCanvasScale();
+      function onMove(ev){
+        const w = Math.max(100, Math.min(640, startW + (ev.clientX - startX) / scale));
+        item.widthPx = Math.round(w);
+        document.querySelectorAll(`.info-item[data-idx="${idx}"]`).forEach(el => {
+          el.style.flexBasis = item.widthPx + "px";
+          el.style.width = item.widthPx + "px";
+        });
+      }
+      function onUp(){
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        markDirty(); reflowPageBreaks();
+      }
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
+    });
+  });
 
   document.querySelectorAll('[data-action="rm-info"]').forEach(b => b.onclick = () => { state.content.info.splice(+b.dataset.idx,1); reflowPageBreaks(); });
 

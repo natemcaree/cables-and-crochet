@@ -628,16 +628,17 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
 .overview-card-value{font-size:16px;line-height:1.75;outline:none;white-space:pre-wrap;color:#333;}
 @media (max-width:640px){ .overview-grid{grid-template-columns:1fr;} }
 .info-wrap.style-flat{
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  display:flex;flex-wrap:wrap;
   border-top:1px solid #eee;border-bottom:1px solid #eee;padding:0;
 }
-.info-wrap.style-flat .info-item{padding:18px 24px;border-right:1px solid #eee;border-bottom:1px solid #eee;}
+.info-wrap.style-flat .info-item{padding:18px 24px;border-right:1px solid #eee;border-bottom:1px solid #eee;flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;}
 
-.info-wrap.style-card{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:22px;}
+.info-wrap.style-card{display:flex;flex-wrap:wrap;gap:22px;}
 .info-wrap.style-card .info-item{
   background:#fff;border:2px solid #1c1c22;border-radius:14px;padding:16px 18px;
   position:relative;
   box-shadow:6px 6px 0 var(--accent,#a9644a);
+  flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;
 }
 .info-wrap.style-card .info-item:nth-child(odd){transform:rotate(-0.6deg);}
 .info-wrap.style-card .info-item:nth-child(even){transform:rotate(0.6deg);}
@@ -661,11 +662,11 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
   color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:2px;
 }
 
-.info-wrap.style-outline{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;}
-.info-wrap.style-outline .info-item{border:2px solid var(--accent,#333);border-radius:10px;padding:12px 16px;background:transparent;}
+.info-wrap.style-outline{display:flex;flex-wrap:wrap;gap:14px;}
+.info-wrap.style-outline .info-item{border:2px solid var(--accent,#333);border-radius:10px;padding:12px 16px;background:transparent;flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;}
 
-.info-wrap.style-colorful{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;}
-.info-wrap.style-colorful .info-item{border-radius:12px;padding:14px 18px;color:#2a2a2a;}
+.info-wrap.style-colorful{display:flex;flex-wrap:wrap;gap:14px;}
+.info-wrap.style-colorful .info-item{border-radius:12px;padding:14px 18px;color:#2a2a2a;flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;}
 .info-wrap.style-colorful .info-item:nth-child(6n+1){background:#ffe8d6;}
 .info-wrap.style-colorful .info-item:nth-child(6n+2){background:#e3f0e3;}
 .info-wrap.style-colorful .info-item:nth-child(6n+3){background:#e3eaf7;}
@@ -673,8 +674,8 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
 .info-wrap.style-colorful .info-item:nth-child(6n+5){background:#fff6d6;}
 .info-wrap.style-colorful .info-item:nth-child(6n+6){background:#e3f7f3;}
 
-.info-wrap.style-dashed{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;}
-.info-wrap.style-dashed .info-item{border:2px dashed var(--accent,#333);border-radius:10px;padding:12px 16px;background:transparent;}
+.info-wrap.style-dashed{display:flex;flex-wrap:wrap;gap:14px;}
+.info-wrap.style-dashed .info-item{border:2px dashed var(--accent,#333);border-radius:10px;padding:12px 16px;background:transparent;flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;}
 
 .info-wrap.style-split{display:flex;flex-direction:column;gap:10px;}
 .info-wrap.style-split .info-item{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border-bottom:1px solid #eee;padding-bottom:8px;}
@@ -692,6 +693,28 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
 .info-item .rm{position:absolute;top:4px;right:4px;border:none;background:none;color:#bbb;cursor:pointer;font-size:12px;opacity:0;transition:opacity .15s;}
 .info-item:hover .rm{opacity:1;}
 .info-item .rm:hover{color:#c0392b;}
+/* "Maybe even letting the user resize the box the[m]selves" -- a small
+   always-present (not hover-only, so it's discoverable) bottom-right
+   drag grip, same visual language as the chart/inline-photo resize
+   handles elsewhere in this app (a filled circle, accent-colored).
+   Only meaningful once an info-item's layout is flex-based (every
+   .info-wrap variant above is, as of this change) with flex:0 1 auto --
+   a CSS GRID track's width isn't something one grid item can override
+   on its own, so this would silently do nothing under the old grid
+   layout. Not shown for style-split/style-numbered/style-minimal
+   (full-bleed-width single-column rows, where a per-item width has no
+   visual meaning) or style-pills/style-tag (already content-hugging
+   pill shapes where a forced wider box looks broken, not "roomier").
+   print/export hide handled by the existing editor-chrome gate above. */
+.info-item .info-resize-handle{
+  position:absolute;right:-5px;bottom:-5px;width:14px;height:14px;border-radius:50%;
+  background:var(--accent,#333);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);
+  cursor:ew-resize;opacity:0;transition:opacity .15s;
+}
+.info-item:hover .info-resize-handle{opacity:1;}
+.info-wrap.style-split .info-resize-handle, .info-wrap.style-numbered .info-resize-handle,
+.info-wrap.style-minimal .info-resize-handle, .info-wrap.style-pills .info-resize-handle,
+.info-wrap.style-tag .info-resize-handle{display:none;}
 .add-info-row{text-align:center;padding:14px;}
 
 /* ===== generic content blocks ===== */
@@ -1269,7 +1292,8 @@ body.sim-print-measure .floating-add-menu,
 body.sim-print-measure .placement-banner,
 body.sim-print-measure .app-toast,
 body.sim-print-measure .frame-menu,
-body.sim-print-measure .block-tag{
+body.sim-print-measure .block-tag,
+body.sim-print-measure .info-resize-handle{
   display:none !important;
 }
 
@@ -1306,7 +1330,7 @@ body.sim-print-measure .block-tag{
   .content-block .body-text:empty::before{display:none !important;}
   .pagebreak-marker{break-after:page !important;border:none !important;margin:0 !important;padding:0 !important;height:0 !important;line-height:0 !important;}
   .pagebreak-marker span{display:none;}
-  [data-action],.block-controls,.rm,.add-info-row,.add-block-row,.imgbar,.handle,.gallery-rm,.gallery-dropzone,.chart-replace,.chart-remove,.inline-resize-handle,.inline-img-toolbar,.floating-add-photo,.floating-add-menu,.placement-banner,.app-toast,.frame-menu,.cap-grip,.cap-rotate-handle{display:none !important;}
+  [data-action],.block-controls,.rm,.add-info-row,.add-block-row,.imgbar,.handle,.gallery-rm,.gallery-dropzone,.chart-replace,.chart-remove,.inline-resize-handle,.inline-img-toolbar,.floating-add-photo,.floating-add-menu,.placement-banner,.app-toast,.frame-menu,.cap-grip,.cap-rotate-handle,.info-resize-handle{display:none !important;}
   .float-img.selected{outline:none !important;}
 }
 
