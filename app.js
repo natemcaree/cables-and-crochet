@@ -4234,6 +4234,7 @@ function renderGuideStep(){
           ${reorderHtml}
         </div>
         <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Start typing here" rows="6">${escapeHtml(htmlBodyToPlainText(blk.body||""))}</textarea>
+        ${/<(b|strong|i|em|u)[ >]/i.test(blk.body||"") ? `<div class="guide-format-warning">⚠️ This section has bold/italic/underline formatting — editing it here will remove it. Edit on the main canvas instead to keep the formatting.</div>` : ""}
         <div class="guide-section-media-row">
           <button class="guide-media-btn" data-sec-bullets="${idx}" type="button" title="Toggle bullet list">• Bullets</button>
           <button class="guide-media-btn" data-sec-numbers="${idx}" type="button" title="Toggle numbered list">1. Numbers</button>
