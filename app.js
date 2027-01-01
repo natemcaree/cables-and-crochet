@@ -1010,6 +1010,7 @@ function blockStyleInline(blk){
   if(blk.styleFontSize) s += `font-size:${blk.styleFontSize}px;`;
   if(blk.styleFontFamily) s += `font-family:${blk.styleFontFamily};`;
   if(blk.styleColor) s += `color:${blk.styleColor};`;
+  if(blk.styleAlign) s += `text-align:${blk.styleAlign};`;
   return s;
 }
 // Replaces a native window.prompt() for the same job — prompt() is a
@@ -1154,6 +1155,12 @@ function openBlockStylePanel(anchorBtn, blkIdx){
       <div id="bspColorMount"></div>
     </div>
     <div class="bsp-row">
+      <label>Align</label>
+      <div class="segmented" id="g-bspAlign">
+        <button data-v="left">Left</button><button data-v="center">Center</button><button data-v="right">Right</button>
+      </div>
+    </div>
+    <div class="bsp-row">
       <label>List</label>
       <div class="btn-row">
         <button class="btn" id="bspBullets" type="button">• Bullets</button>
@@ -1163,6 +1170,10 @@ function openBlockStylePanel(anchorBtn, blkIdx){
     <button class="btn block" id="bspReset" type="button" style="margin-top:2px;">Reset to default</button>
   `;
   document.body.appendChild(pop);
+  setSeg("g-bspAlign", blk.styleAlign || "", v => {
+    blk.styleAlign = v;
+    render(); markDirty();
+  });
   const sizeSlider = pop.querySelector("#bspSize");
   const sizeVal = pop.querySelector("#bspSizeVal");
   sizeSlider.oninput = () => {
@@ -1187,7 +1198,7 @@ function openBlockStylePanel(anchorBtn, blkIdx){
     render(); markDirty(); reflowPageBreaks();
   };
   pop.querySelector("#bspReset").onclick = () => {
-    delete blk.styleFontSize; delete blk.styleFontFamily; delete blk.styleColor;
+    delete blk.styleFontSize; delete blk.styleFontFamily; delete blk.styleColor; delete blk.styleAlign;
     render(); markDirty();
     pop.remove();
   };
@@ -1629,7 +1640,12 @@ function render(){
         <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
         <div class="block-inner">
           ${blk.image ? `
-            <div class="chart-image-wrap" style="width:${blk.chartWidth || 60}%;">
+            <div class="chart-align-row">
+              <button data-chart-align="left" data-blk="${i}" class="${(blk.chartAlign||'center')==='left'?'active':''}" title="Align left">⬅</button>
+              <button data-chart-align="center" data-blk="${i}" class="${(blk.chartAlign||'center')==='center'?'active':''}" title="Center">⬌</button>
+              <button data-chart-align="right" data-blk="${i}" class="${(blk.chartAlign||'center')==='right'?'active':''}" title="Align right">➡</button>
+            </div>
+            <div class="chart-image-wrap align-${blk.chartAlign||'center'}" style="width:${blk.chartWidth || 60}%;">
               <img src="${blk.image}">
               <button class="chart-replace" data-blk="${i}" title="Replace image">⟳ Replace</button>
               <button class="chart-remove" data-blk="${i}" title="Remove image">✕</button>
@@ -1647,7 +1663,9 @@ function render(){
         <div class="inline-img-toolbar">
           <button data-inline-act="rot90" data-id="${img.id}" title="Rotate 90°">⟳90°</button>
           <button data-inline-act="rmbg" data-id="${img.id}" title="Remove background">✂️</button>
-          <button data-inline-act="flip" data-id="${img.id}" title="Move to other side">⇄</button>
+          <button data-inline-act="align-left" data-id="${img.id}" title="Align left" class="${(img.float==='left'||!img.float)?'active':''}">⬅</button>
+          <button data-inline-act="align-center" data-id="${img.id}" title="Center (full width, text stops wrapping)" class="${img.float==='center'?'active':''}">⬌</button>
+          <button data-inline-act="align-right" data-id="${img.id}" title="Align right" class="${img.float==='right'?'active':''}">➡</button>
           <button data-inline-act="free" data-id="${img.id}" title="Pop out — drag it anywhere">🧷</button>
           <button data-inline-act="del" data-id="${img.id}" title="Delete">✕</button>
         </div>
@@ -2014,6 +2032,14 @@ function wireContentEvents(){
   // to reflow around. Re-paginates on release (not during the drag itself,
   // for responsiveness) since a chart's height changing can push later
   // content onto a different page.
+  document.querySelectorAll("[data-chart-align]").forEach(btn => {
+    btn.onclick = () => {
+      const blk = state.content.blocks[+btn.dataset.blk];
+      if(!blk) return;
+      blk.chartAlign = btn.dataset.chartAlign;
+      render(); markDirty();
+    };
+  });
   document.querySelectorAll(".chart-resize-handle").forEach(handle => {
     handle.addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -2049,9 +2075,9 @@ function wireContentEvents(){
       e.stopPropagation();
       const img = (state.images || []).find(im => im.id === btn.dataset.id);
       if(!img) return;
-      if(btn.dataset.inlineAct === "flip"){
-        img.float = img.float === "left" ? "right" : "left";
-        render(); markDirty();
+      if(btn.dataset.inlineAct === "align-left" || btn.dataset.inlineAct === "align-center" || btn.dataset.inlineAct === "align-right"){
+        img.float = btn.dataset.inlineAct.replace("align-", "");
+        render(); markDirty(); reflowPageBreaks();
       } else if(btn.dataset.inlineAct === "free"){
         // Pop it out of the text flow into a free-floating overlay image,
         // positioned roughly where it was reading on the page, so it can
