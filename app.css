@@ -1460,10 +1460,17 @@ textarea.guide-input{resize:vertical;font-family:inherit;}
 .guide-add-row-group{display:flex;gap:8px;}
 .guide-add-row-group .guide-add-row{flex:1;}
 .guide-section-media-row{display:flex; gap:8px; margin-top:8px;}
-.guide-format-warning{
-  margin-top:6px; padding:7px 10px; border-radius:8px; background:#fff6e0;
-  border:1.5px solid #f5c453; color:#8a6400; font-size:12.5px; line-height:1.4;
+.guide-format-hint{
+  margin-top:-4px; margin-bottom:8px; font-size:11.5px; color:#9a9aa8;
 }
+/* The wizard's section body switched from a plain <textarea> (which
+   silently stripped bold/italic/underline on every edit -- textareas
+   can never hold HTML) to a real rich-text contenteditable, sharing the
+   body-text class so the existing floating selection toolbar picks it
+   up automatically. Needs its own min-height/placeholder rules since
+   contenteditables don't get a free "rows" attribute like textareas do. */
+.guide-input-body{min-height:130px; line-height:1.6; white-space:pre-wrap; cursor:text;}
+.guide-input-body:empty::before{content:attr(data-placeholder); opacity:.45; pointer-events:none;}
 .guide-media-btn{
   flex:1; border:1.5px solid #e3e3e8; background:#fff; border-radius:8px; padding:7px 10px;
   font-size:12.5px; font-weight:600; color:#555; cursor:pointer; text-align:center;

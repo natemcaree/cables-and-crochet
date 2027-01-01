@@ -4233,8 +4233,8 @@ function renderGuideStep(){
           <input class="guide-input guide-input-heading" data-sec-heading="${idx}" placeholder="Custom heading" value="${escapeHtml(blk.heading)}" style="${isCustom ? "" : "display:none;"}">
           ${reorderHtml}
         </div>
-        <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Start typing here" rows="6">${escapeHtml(htmlBodyToPlainText(blk.body||""))}</textarea>
-        ${/<(b|strong|i|em|u)[ >]/i.test(blk.body||"") ? `<div class="guide-format-warning">⚠️ This section has bold/italic/underline formatting — editing it here will remove it. Edit on the main canvas instead to keep the formatting.</div>` : ""}
+        <div class="guide-input guide-input-body body-text" contenteditable="true" data-sec-body="${idx}" data-placeholder="Start typing here">${blk.body || ""}</div>
+        <div class="guide-format-hint">Select text to bold/italic/underline it — a formatting toolbar pops up above your selection.</div>
         <div class="guide-section-media-row">
           <button class="guide-media-btn" data-sec-bullets="${idx}" type="button" title="Toggle bullet list">• Bullets</button>
           <button class="guide-media-btn" data-sec-numbers="${idx}" type="button" title="Toggle numbered list">1. Numbers</button>
@@ -4438,7 +4438,15 @@ function renderGuideStep(){
     };
   });
   box.querySelectorAll('[data-sec-body]').forEach(inp => {
-    inp.oninput = e => { state.content.blocks[+e.target.dataset.secBody].body = plainTextToHtmlBody(e.target.value); markDirty(); };
+    inp.oninput = e => { state.content.blocks[+e.target.dataset.secBody].body = sanitizeInlineHtml(e.target.innerHTML); markDirty(); };
+    inp.addEventListener("paste", (e) => {
+      e.preventDefault();
+      const html = e.clipboardData.getData("text/html");
+      const plain = e.clipboardData.getData("text/plain");
+      const safe = html ? sanitizeInlineHtml(html) : escapeHtml(plain).replace(/\n/g, "<br>");
+      document.execCommand("insertHTML", false, safe);
+      inp.dispatchEvent(new Event("input", {bubbles:true}));
+    });
   });
   const addSectionBtn = document.getElementById("guideAddSection");
   if(addSectionBtn) addSectionBtn.onclick = () => {
