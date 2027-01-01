@@ -647,9 +647,10 @@ function renderContentTab(){
       <button class="btn" id="btnAddSection">+ Pattern section</button>
       <button class="btn" id="btnAddGallery">+ Photo block</button>
       <button class="btn" id="btnAddChart">+ Chart block</button>
+      <button class="btn" id="btnAddTable">+ Step-by-step table</button>
       <button class="btn" id="btnAddPagebreak">+ Page break</button>
     </div>
-    <p class="hint">Text blocks are free-form (e.g. Abbreviations, Care). Pattern sections are for numbered rounds/rows. Photo blocks are a drag-and-drop gallery. Chart blocks hold one diagram image + caption. Page breaks force a new printed page at that point.</p>
+    <p class="hint">Text blocks are free-form (e.g. Abbreviations, Care). Pattern sections are for numbered rounds/rows. Photo blocks are a drag-and-drop gallery. Chart blocks hold one diagram image + caption. Step-by-step tables are rows of "step text + a photo next to it" — good for tutorials. Page breaks force a new printed page at that point.</p>
   </div>
 
   <div class="group no-collapse">
@@ -848,6 +849,7 @@ function wireSidebar(){
     el("btnAddSection").onclick = () => { addBlock("section"); };
     el("btnAddGallery").onclick = () => { addBlock("gallery"); };
     el("btnAddChart").onclick = () => { addBlock("chart"); };
+    el("btnAddTable").onclick = () => { addBlock("table"); };
     el("btnAddPagebreak").onclick = () => { addBlock("pagebreak"); };
     el("btnRecalcBreaks").onclick = () => reflowPageBreaks();
     el("btnAddCareTemplate").onclick = () => {
@@ -1667,6 +1669,41 @@ function render(){
       blockChunks.push({html, idx:i});
       return;
     }
+    if(blk.type === "table"){
+      const rows = blk.rows || [];
+      html += `<div class="${tag} steps-table-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
+        <span class="block-tag type-table" data-action="blk-collapse" data-idx="${i}">Step-by-Step Table</span>
+        <div class="block-controls">
+          ${collapseBtn}
+          <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
+          <button data-action="blk-down" data-idx="${i}" title="Move down">↓</button>
+          <button data-action="blk-rm" data-idx="${i}" title="Delete">✕</button>
+        </div>
+        <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
+        <div class="block-inner">
+          <div class="steps-table">
+            ${rows.map((row, j) => `
+            <div class="steps-row" data-idx="${i}" data-j="${j}">
+              <div class="steps-num">${j + 1}</div>
+              <div class="steps-text" contenteditable="true" data-placeholder="Describe this step" data-bind="content.blocks.${i}.rows.${j}.text">${escapeHtml(row.text || "")}</div>
+              <div class="steps-photo-cell">
+                ${row.image
+                  ? `<div class="steps-photo-wrap">
+                      <img src="${row.image}">
+                      <button class="steps-photo-replace" data-action="table-photo-replace" data-idx="${i}" data-j="${j}" title="Replace photo">⟳</button>
+                      <button class="steps-photo-remove" data-action="table-photo-remove" data-idx="${i}" data-j="${j}" title="Remove photo">✕</button>
+                    </div>`
+                  : `<div class="steps-photo-dropzone" data-action="table-photo-add" data-idx="${i}" data-j="${j}">+ Photo</div>`}
+              </div>
+              <button class="steps-row-rm" data-action="table-row-rm" data-idx="${i}" data-j="${j}" title="Remove this step">✕</button>
+            </div>`).join("")}
+          </div>
+          <button class="btn small" data-action="table-row-add" data-idx="${i}">+ Add step</button>
+        </div>
+      </div>`;
+      blockChunks.push({html, idx:i});
+      return;
+    }
     if(blk.type === "chart"){
       html += `<div class="${tag} chart-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
         <span class="block-tag type-chart" data-action="blk-collapse" data-idx="${i}">Chart</span>
@@ -1956,6 +1993,58 @@ function wireContentEvents(){
       openAbbrevPicker(b, +b.dataset.idx);
     };
   });
+  // Step-by-step Table block: add/remove rows, add/replace/remove each
+  // row's optional photo. Row text itself is handled by the normal
+  // [data-bind] contenteditable wiring elsewhere — only the row/photo
+  // structural actions need their own handlers here.
+  document.querySelectorAll('[data-action="table-row-add"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      if(!blk) return;
+      if(!blk.rows) blk.rows = [];
+      blk.rows.push({text:"", image:null});
+      render(); markDirty(); reflowPageBreaks();
+      const row = document.querySelector(`.steps-row[data-idx="${b.dataset.idx}"][data-j="${blk.rows.length-1}"] .steps-text`);
+      if(row) row.focus();
+    };
+  });
+  document.querySelectorAll('[data-action="table-row-rm"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      if(!blk || !blk.rows) return;
+      blk.rows.splice(+b.dataset.j, 1);
+      render(); markDirty(); reflowPageBreaks();
+    };
+  });
+  document.querySelectorAll('[data-action="table-photo-add"], [data-action="table-photo-replace"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      const row = blk && blk.rows && blk.rows[+b.dataset.j];
+      if(!row) return;
+      const input = document.createElement("input");
+      input.type = "file"; input.accept = "image/*";
+      input.onchange = () => {
+        const file = input.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          row.image = reader.result;
+          render(); markDirty(); reflowPageBreaks();
+        };
+        reader.readAsDataURL(file);
+      };
+      input.click();
+    };
+  });
+  document.querySelectorAll('[data-action="table-photo-remove"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      const row = blk && blk.rows && blk.rows[+b.dataset.j];
+      if(!row) return;
+      row.image = null;
+      render(); markDirty(); reflowPageBreaks();
+    };
+  });
   document.querySelectorAll('[data-action="blk-photo"]').forEach(b => {
     b.onclick = () => {
       const blkIdx = +b.dataset.idx;
@@ -2201,6 +2290,12 @@ function addBlock(type, atIdx){
     : type === "gallery" ? {id:mkId(), type:"gallery", heading:"Photos", images:[]}
     : type === "chart" ? {id:mkId(), type:"chart", heading:"Chart", image:null, caption:"", chartWidth:60}
     : type === "toc" ? {id:mkId(), type:"toc", heading:"Table of Contents"}
+    // Step-by-step table: one row per step, each row a short text cell +
+    // an optional photo cell next to it ("a step then a picture next to
+    // it, and so on and so forth"). Starts with two blank rows so the
+    // add/remove-row controls are immediately visible and obvious, rather
+    // than an empty shell with no rows to point at.
+    : type === "table" ? {id:mkId(), type:"table", heading:"Steps", rows:[{text:"", image:null}, {text:"", image:null}]}
     : {id:mkId(), type, heading: type==="section" ? "New Section" : "New Text Block", body: ""};
   if(atIdx === undefined || atIdx === null || atIdx < 0 || atIdx > state.content.blocks.length){
     state.content.blocks.push(blk);
