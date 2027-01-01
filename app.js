@@ -546,6 +546,17 @@ function hideSelectionToolbar(){
 }
 function setupSelectionToolbar(){
   document.addEventListener("selectionchange", () => {
+    // "that font button is not clickable when you highlight text" --
+    // clicking a native <select> to open its dropdown steals focus and
+    // COLLAPSES the live text Selection in most browsers (unlike the
+    // other toolbar buttons, which preventDefault their own mousedown
+    // specifically to avoid this) -- that collapse itself fires
+    // selectionchange, which this listener reads as "selection gone,
+    // hide the toolbar" and rips __selToolbarEl out of the DOM before
+    // the click can even land on it. Skip hiding whenever focus is
+    // currently INSIDE the toolbar itself (the font select, or any
+    // future toolbar control with the same steal-focus-to-open need).
+    if(__selToolbarEl && __selToolbarEl.contains(document.activeElement)) return;
     const sel = window.getSelection();
     if(!sel || sel.isCollapsed || sel.rangeCount === 0){ hideSelectionToolbar(); return; }
     const anchor = sel.anchorNode;
