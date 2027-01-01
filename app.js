@@ -1672,8 +1672,9 @@ function render(){
     }
     const inlineImgs = (state.images || []).filter(img => img.mode === "inline" && img.anchorId === blk.id);
     const inlineHtml = inlineImgs.map(img => `
-      <div class="inline-img-wrap shape-${img.shape} float-${img.float}" data-id="${img.id}" style="width:${img.w}px;transform:rotate(${img.rotation||0}deg);">
+      <div class="inline-img-wrap shape-${img.shape} frame-${img.frame || "none"} float-${img.float}${img.transparentBg ? " bg-transparent" : ""}" data-id="${img.id}" style="width:${img.w}px;transform:rotate(${img.rotation||0}deg);">
         <div class="inline-img-toolbar">
+          <button data-inline-act="edit" data-id="${img.id}" class="ib-edit" title="Open full photo editor">Edit</button>
           <button data-inline-act="rot90" data-id="${img.id}" title="Rotate 90°">⟳90°</button>
           <button data-inline-act="rmbg" data-id="${img.id}" title="Remove background">✂️</button>
           <button data-inline-act="align-left" data-id="${img.id}" title="Align left" class="${(img.float==='left'||!img.float)?'active':''}">⬅</button>
@@ -1682,7 +1683,9 @@ function render(){
           <button data-inline-act="free" data-id="${img.id}" title="Pop out — drag it anywhere">🧷</button>
           <button data-inline-act="del" data-id="${img.id}" title="Delete">✕</button>
         </div>
-        <img src="${img.src}">
+        <div class="inline-photo-clip">
+          <img src="${img.src}" style="object-position:${img.focalX ?? 50}% ${img.focalY ?? 50}%;transform:scale(${img.focalZoom || 1});transform-origin:${img.focalX ?? 50}% ${img.focalY ?? 50}%;">
+        </div>
         <div class="inline-resize-handle" data-id="${img.id}" title="Drag to resize — text reflows live"></div>
       </div>`).join("");
     html += `<div class="${tag}${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
@@ -1816,6 +1819,7 @@ function render(){
   applyDesign();
   wireContentEvents();
   renderImages();
+  renderInlineCaptions();
   // Restore scroll position synchronously (see the comment at the top of
   // this function) — a focus-loss-triggered scroll reset from the DOM
   // rebuild above gets immediately corrected here, in the same tick.
@@ -2098,7 +2102,9 @@ function wireContentEvents(){
       e.stopPropagation();
       const img = (state.images || []).find(im => im.id === btn.dataset.id);
       if(!img) return;
-      if(btn.dataset.inlineAct === "align-left" || btn.dataset.inlineAct === "align-center" || btn.dataset.inlineAct === "align-right"){
+      if(btn.dataset.inlineAct === "edit"){
+        openPhotoEditor(img.id);
+      } else if(btn.dataset.inlineAct === "align-left" || btn.dataset.inlineAct === "align-center" || btn.dataset.inlineAct === "align-right"){
         img.float = btn.dataset.inlineAct.replace("align-", "");
         render(); markDirty(); reflowPageBreaks();
       } else if(btn.dataset.inlineAct === "free"){
@@ -2763,8 +2769,37 @@ function closePhotoEditor(save){
       else peImg[k] = peSnapshot[k];
     });
   }
-  renderImages(); renderSidebar(); markDirty();
+  // renderImages() alone only updates the overlay layer (#imglayer),
+  // which explicitly EXCLUDES mode:"inline" images (see its own filter
+  // below) — editing an inline photo's shape/frame/caption/rotation/focal
+  // point through this same modal would silently not show up at all,
+  // since inline images are only ever drawn as part of render()'s own
+  // per-block HTML. reflowPageBreaks() covers both cases (it calls
+  // render(), which calls renderImages() again at its own end) and also
+  // re-paginates, since a shape/frame change can change the block's height.
+  reflowPageBreaks();
+  renderSidebar(); markDirty();
   peImg = null; peSnapshot = null;
+}
+
+// Inline (text-wrapping) photos are drawn as part of render()'s own
+// per-block HTML template string, not via DOM appendChild like overlay
+// images — so they can't just call buildCaptionEl() inline (it returns a
+// real DOM element to append, not markup to interpolate into a string).
+// This runs as a small post-pass instead: find each inline photo's wrap
+// in the freshly-rendered DOM, and attach its caption the same way
+// renderImages() does for overlay photos, reusing the identical
+// buildCaptionEl() so caption behavior/markup can't drift between the
+// two photo modes.
+function renderInlineCaptions(){
+  document.querySelectorAll(".inline-img-wrap").forEach(wrap => {
+    const existing = wrap.querySelector(".img-caption");
+    if(existing) existing.remove();
+    const img = (state.images || []).find(im => im.id === wrap.dataset.id);
+    if(!img) return;
+    const capEl = buildCaptionEl(img);
+    if(capEl) wrap.appendChild(capEl);
+  });
 }
 
 function renderImages(){

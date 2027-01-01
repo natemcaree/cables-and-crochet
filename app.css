@@ -861,6 +861,46 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
    transparency shows through instead of being masked by it. */
 .float-img.bg-transparent{background:transparent !important;}
 
+/* Same frame treatments, applied to INLINE (text-wrapping) photos too —
+   "edit it with the same photo editor" should mean the same visual
+   results are reachable, not just a subset (zoom/rotate/shape) of what
+   overlay photos get. Listed as extra selectors on the existing rules
+   rather than a full duplicate block, so the two can never drift apart
+   if a frame style gets tweaked later. */
+.inline-img-wrap.frame-gold{
+  border:10px solid #d4af37;
+  border-image:linear-gradient(135deg, #b8860b, #f5e3a1, #b8860b) 1;
+  box-shadow:0 5px 20px rgba(0,0,0,.32);
+}
+.inline-img-wrap.frame-wood{
+  border:12px solid #8b5a2b;
+  box-shadow:inset 0 0 0 3px #d9b382, 0 5px 18px rgba(0,0,0,.28);
+}
+.inline-img-wrap.frame-stitched{
+  position:relative; border:8px solid #fff; box-shadow:0 5px 18px rgba(0,0,0,.22);
+}
+.inline-img-wrap.frame-stitched::after{
+  content:""; position:absolute; inset:4px; pointer-events:none; border-radius:inherit;
+  border:3px dashed #ff4f9a;
+}
+.inline-img-wrap.frame-washi{position:relative; box-shadow:0 5px 18px rgba(0,0,0,.22);}
+.inline-img-wrap.frame-washi::before, .inline-img-wrap.frame-washi::after{
+  content:""; position:absolute; width:46px; height:18px; pointer-events:none;
+  background:repeating-linear-gradient(45deg, rgba(255,255,255,.85) 0 6px, rgba(255,111,165,.85) 6px 12px);
+  box-shadow:0 2px 6px rgba(0,0,0,.25); opacity:.92;
+}
+.inline-img-wrap.frame-washi::before{top:-5px; left:-7px; transform:rotate(-40deg);}
+.inline-img-wrap.frame-washi::after{bottom:-5px; right:-7px; transform:rotate(-40deg);
+  background:repeating-linear-gradient(45deg, rgba(255,255,255,.85) 0 6px, rgba(125,211,252,.85) 6px 12px);}
+.inline-img-wrap.frame-neon{
+  border:4px solid #fff;
+  box-shadow:0 0 0 2px #ff4f9a, 0 0 18px 4px rgba(255,79,154,.55), 0 0 32px 12px rgba(125,211,252,.4);
+}
+.inline-img-wrap.shape-circle.frame-gold, .inline-img-wrap.shape-circle.frame-wood,
+.inline-img-wrap.shape-circle.frame-stitched, .inline-img-wrap.shape-circle.frame-neon{border-radius:50%;}
+.inline-img-wrap.shape-circle.frame-stitched::after{border-radius:50%;}
+.inline-img-wrap.bg-transparent{background:transparent !important;}
+
 /* On-photo caption — part of the photo's own presentation (sits inside
    .float-img, so it rotates with it), not editor chrome like the toolbar.
    Text comes straight from typing into it; "bubble" mimics a chat bubble.
@@ -1078,6 +1118,11 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
    itself be centered with margin:auto, since floats shrink-wrap and then
    hug whichever side they're floated to). */
 .inline-img-wrap.float-center{float:none;clear:both;margin:10px auto;display:block;}
+/* Clips a zoomed (focalZoom>1, via the shared Photo Editor) image back to
+   its box — sized by the unscaled img's own width+auto-height (CSS
+   transform doesn't affect layout), so this works without needing an
+   explicit height the way the overlay-photo .photo-clip does. */
+.inline-photo-clip{position:relative;overflow:hidden;}
 .inline-img-wrap img{display:block;width:100%;height:auto;}
 .inline-img-wrap.shape-rounded img{border-radius:12px;}
 .inline-img-wrap.shape-circle img{border-radius:50%;aspect-ratio:1/1;object-fit:cover;}
@@ -1100,6 +1145,13 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
 }
 .inline-img-toolbar button:hover{background:#3a3a48;}
 .inline-img-toolbar button.active{background:#5a5aff;}
+/* Same treatment as the overlay-photo toolbar's .ib-edit (imgbar) — a
+   labeled, wider, blue-accent button so "open the full editor" reads as
+   the main action, not just another same-weight icon in the row. */
+.inline-img-toolbar button.ib-edit{
+  width:auto;padding:0 10px;font-size:11px;font-weight:800;letter-spacing:.02em;background:#5a5aff;
+}
+.inline-img-toolbar button.ib-edit:hover{background:#4747e6;}
 
 /* ===== print ===== */
 /* Mirrors the @media print hide-list below (editor-only chrome: block
