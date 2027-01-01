@@ -747,7 +747,7 @@ function renderStyleTab(){
   <p class="panel-sub">Set the look & feel. This applies to the whole pattern page.</p>
   ${lintHtml}
 
-  <div class="group no-collapse">
+  <div class="group">
     <div class="group-label">Craft</div>
     <div class="craft-toggle">
       <button class="craft-btn${state.design.craft==="knitting"?' active':''}" data-craft="knitting">🥢 Knitting</button>
