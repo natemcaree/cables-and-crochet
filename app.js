@@ -1032,13 +1032,13 @@ function renderExportTab(){
   <p class="panel-sub">Export your finished pattern.</p>
 
   <div class="group no-collapse">
-    <div class="group-label">Print / Save as PDF</div>
-    <button class="btn primary block" id="btnPrint">🖨 Export PDF / Print</button>
-    <p class="hint">In the print dialog, click "More settings" and: turn <b>ON</b> "Background graphics" (or colors won't print), and turn <b>OFF</b> "Headers and footers" (or the browser adds its own title/URL/date at the top and bottom). Page breaks match the guide lines shown on the page.</p>
-    <button class="btn block" id="btnExportPdfServer" style="margin-top:8px;">⬇ Export PDF (server-rendered)</button>
-    <p class="hint">Opens the real, fully-paginated PDF in a new tab (falls back to a direct download if your browser blocks the popup). Use this one if Print above doesn't paginate the "Full cover page" hero layout correctly on your device — it renders server-side instead of relying on your browser's own print engine.</p>
+    <div class="group-label">Export PDF</div>
+    <button class="btn primary block" id="btnExportPdfServer">⬇ Export PDF</button>
+    <p class="hint">Renders the real, fully-paginated PDF server-side and opens it in a new tab (falls back to a direct download if your browser blocks the popup). This is the reliable path on every device, including iPad/iPhone Safari.</p>
     <button class="btn block" id="btnExportLargePrint" style="margin-top:8px;">🔎 Download Large-Print PDF</button>
     <p class="hint">Same pattern, regenerated at 22pt, single-column, high-contrast, for low-vision readers — no need to hand-build a separate accessible version.</p>
+    <button class="btn block" id="btnPrint" style="margin-top:8px;">🖨 Print via browser (advanced)</button>
+    <p class="hint">Uses your browser's own print engine instead of the server -- only use this if you specifically need browser print settings (a particular printer, paper tray, etc). <b>On iPad/iPhone Safari this is known to mis-paginate long patterns (e.g. splitting into many near-empty pages)</b> — use Export PDF above instead. On desktop, turn <b>ON</b> "Background graphics" and turn <b>OFF</b> "Headers and footers" in the print dialog's more settings.</p>
   </div>
 
   <div class="group no-collapse">
@@ -1537,6 +1537,12 @@ function attachInlinePhoto(blk, file, onDone){
       // scroll-INDEPENDENT document-flow positions, so this now lands in
       // the same place whether called from the main canvas or the
       // wizard, regardless of either one's current scroll position.
+      // Position it BELOW the section's text (top + full height), not at
+      // top+20 -- that placed it right on top of the heading/body text
+      // underneath, since an overlay photo floats independently and
+      // doesn't push text out of the way. offsetHeight gives the
+      // block's current rendered height so this sits just past its
+      // bottom edge instead of overlapping its content.
       let top = 0, left = 0, node = blkEl, guard = 0;
       while(node && node !== canvasEl && guard < 50){
         top += node.offsetTop;
@@ -1546,7 +1552,7 @@ function attachInlinePhoto(blk, file, onDone){
       }
       if(node === canvasEl){
         x = left + 20;
-        y = top + 20;
+        y = top + blkEl.offsetHeight + 16;
       }
     }
     state.images.push({
