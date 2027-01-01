@@ -35,9 +35,7 @@ const PRESETS = {
       ],
       blocks: [
         { id: mkId(), type: "abbrev", heading: "Abbreviations", columns: 2, items: [
-          {abbr:"CO", def:"cast on"}, {abbr:"K", def:"knit"}, {abbr:"P", def:"purl"}, {abbr:"M1", def:"make 1"},
-          {abbr:"C4F", def:"cable 4 front"}, {abbr:"C4B", def:"cable 4 back"}, {abbr:"sl", def:"slip"},
-          {abbr:"PM", def:"place marker"}, {abbr:"K2tog", def:"knit 2 together"}, {abbr:"SSK", def:"slip slip knit"}
+          {abbr:"CO", def:"cast on"}, {abbr:"K", def:"knit"}, {abbr:"P", def:"purl"}
         ] },
         { id: mkId(), type: "section", heading: "Ribbing", body: "Worked in the round from the bottom up. Using smaller circular needles, loosely CO 96 sts. Join in the round, being careful not to twist. Place marker for beginning of round.\n\nRound 1: *K2, P2*; repeat around. Repeat this round until ribbing measures about 5 cm (2 in)." },
         { id: mkId(), type: "section", heading: "Setup Round", body: "Switch to larger needles. Knit one setup round, increasing evenly as needed to reach a multiple of 8 stitches for the cable pattern below." },
