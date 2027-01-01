@@ -150,6 +150,12 @@ let collapsedBlocks = new Set();
 // keep forcing it back closed after the user opens it).
 let collapsedGroups = new Set();
 let seenGroups = new Set();
+// Image src values render()'s pagination-safety pass has already attached
+// a load/error listener to — module-level so it survives across render()
+// calls (which rebuild every <img> node from scratch each time). See the
+// comment at that call site for why this prevents an infinite reflow loop
+// on a permanently-broken image src.
+let pendingImageLoads = new Set();
 
 // Relative-luminance / contrast-ratio math (WCAG formula) — used to keep
 // the hero title/byline readable against whatever heroBg color gets
@@ -1820,6 +1826,34 @@ function render(){
   wireContentEvents();
   renderImages();
   renderInlineCaptions();
+  // Guard against the pagination pass above measuring block heights
+  // BEFORE a just-inserted image has actually finished decoding. Every
+  // <img> gets rebuilt fresh on every render() (innerHTML = ""), and
+  // img.complete is genuinely not guaranteed true synchronously even for
+  // a cached/data: URI image per spec — so a section with a freshly
+  // attached photo or chart (the Guide wizard's photo/chart attach
+  // buttons are the most common trigger, since each one calls render()
+  // immediately after inserting the image) can get measured as shorter
+  // than it actually is, and NOT get pushed to the next page even though
+  // it visually overflows once the image resolves.
+  // IMPORTANT: track attempted src values in a module-level Set, not a
+  // per-call local — render() rebuilds every <img> from scratch every
+  // time (even ones that already resolved ages ago still look "fresh" on
+  // the next render()'s first synchronous check), so without this a
+  // permanently broken image URL (404, bad src) would re-trigger its
+  // 'error' handler -> render() -> recreate the same broken <img> -> fire
+  // 'error' again, forever. Attempting each distinct src exactly once is
+  // enough: a real successful load is cached by the browser, so a
+  // recreated <img> with the same src reads complete=true immediately on
+  // every subsequent render(), and a permanently-broken one simply never
+  // gets retried again after its first (harmless) failure.
+  document.querySelectorAll("#canvas img").forEach(imgEl => {
+    if(imgEl.complete || pendingImageLoads.has(imgEl.src)) return;
+    pendingImageLoads.add(imgEl.src);
+    const reflow = () => render();
+    imgEl.addEventListener("load", reflow, { once: true });
+    imgEl.addEventListener("error", reflow, { once: true });
+  });
   // Restore scroll position synchronously (see the comment at the top of
   // this function) — a focus-loss-triggered scroll reset from the DOM
   // rebuild above gets immediately corrected here, in the same tick.
