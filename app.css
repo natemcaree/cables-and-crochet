@@ -202,21 +202,43 @@ body{
 .canvas-wrap{flex:1; padding:34px; display:flex; justify-content:center; overflow-x:auto;}
 .canvas-scale-wrap{margin:0 auto;}
 .canvas-stage{position:relative;transform-origin:top left;display:inline-block;}
+/* #canvas is now the PAGES ROOT — a flex column of real, fixed-dimension
+   `.page-box` pages ("like slides"), not a single unbounded-height page.
+   See render()'s pagination pass in app.js. */
 .canvas{
-  background:#fff;
-  box-shadow:0 2px 40px rgba(0,0,0,.12);
-  width:900px;
-  min-height:600px;
+  background:transparent;
+  box-shadow:none;
+  width:auto;
+  min-height:0;
   position:relative;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:40px;
 }
-.guides{position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:5;}
-.guide-line{
-  position:absolute;left:-1px;right:-1px;border-top:2px dashed #ff5a5a;
+.page-box{
+  background:var(--page-bg,#fff);
+  box-shadow:0 2px 40px rgba(0,0,0,.12);
+  width:var(--page-w,760px);
+  height:var(--page-h,1056px);
+  flex:0 0 auto;
+  overflow:hidden;
+  position:relative;
+  box-sizing:content-box;
 }
-.guide-label{
-  position:absolute;left:4px;top:4px;font-size:10px;background:#ff5a5a;color:#fff;
-  padding:2px 6px;border-radius:0 0 6px 0;font-weight:700;letter-spacing:.3px;
+/* Each page's own floating-photo layer (built only at export time — see
+   buildExportHtml() in app.js; the live EDITOR keeps using one shared
+   #imglayer sibling of #canvas, unchanged, for zero regression risk to
+   drag/rotate/select). Absolutely positioned within its OWN page-box,
+   which is a single non-fragmenting box by construction — this is the
+   structural fix for the old multi-page-PDF "photo vanishes" bug. */
+.page-imglayer{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:20;}
+.page-number-tag{
+  position:absolute; right:10px; bottom:6px; font-size:11px; color:#9aa0ac;
+  background:rgba(255,255,255,.75); padding:2px 8px; border-radius:20px;
+  pointer-events:none; z-index:30; font-family:sans-serif;
 }
+.guides{display:none;} /* superseded by real page-box boundaries, see updateGuides() in app.js */
 
 /* ===== hero ===== */
 .hero{padding:70px 40px;background-size:cover;background-position:center;text-align:center;position:relative;}
@@ -230,8 +252,6 @@ body{
 
 /* Full cover-page hero: dedicated first page with title + photo slots */
 .hero.hero-cover{padding:90px 50px 60px;min-height:640px;display:flex;flex-direction:column;justify-content:flex-start;}
-.page-margin-spacer{display:none;} /* only shown in print, see updatePagePrintCss() */
-.page-break-silent{display:none;} /* only shown in print, see updatePagePrintCss() */
 .hero.hero-cover h1{font-size:1.5em;margin-bottom:16px;}
 .hero.hero-cover .byline{margin-bottom:36px;}
 .cover-photos-wrap{display:none;} /* superseded by the fixed .floating-add-photo button */

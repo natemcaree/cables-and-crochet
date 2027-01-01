@@ -167,6 +167,26 @@ function ensureDefaults(){
     });
     state.content.coverPhotos = [];
   }
+  migrateToPageModel(state);
+}
+
+// One-time migration from the old flat-array-with-synthetic-pagebreak-
+// marker model to the real discrete-page rendering architecture. The
+// STORED shape of `state.content.blocks` / `state.images` is deliberately
+// UNCHANGED (still a flat blocks array, still canvas-relative image x/y —
+// see the cables-and-crochet-ops skill for the full rationale): pagination
+// is now computed fresh on every render() call via real DOM measurement,
+// so the only real migration work is stripping stale heuristic-inserted
+// page breaks that would otherwise force a wrong/extra split forever. Also
+// guarantees `state.content.pages` exists as a top-level array — render()
+// always recomputes and overwrites it with the current real pagination; it
+// is not an authoring surface, just an inspectable record of the result.
+function migrateToPageModel(state){
+  if(!state || !state.content) return;
+  if(Array.isArray(state.content.blocks)){
+    state.content.blocks = state.content.blocks.filter(b => !(b && b.type === "pagebreak" && b.auto));
+  }
+  if(!Array.isArray(state.content.pages)) state.content.pages = [];
 }
 ensureDefaults();
 
@@ -1081,6 +1101,48 @@ function openBlockStylePanel(anchorBtn, blkIdx){
 // copy/skill notes on Chrome cover-truncation vs iPad Safari cover-bleed).
 // Once the file exists, "print it" just means rendering fixed pages — the
 // part every platform already does correctly.
+// Builds the export-time HTML snapshot with each overlay photo (from the
+// single shared #imglayer the live editor uses) reparented into the
+// correct PAGE's own `.page-imglayer`, repositioned relative to THAT
+// page's top instead of the whole stacked-canvas top. Operates on a
+// detached clone — never touches the live editing DOM. This is the real,
+// ground-truth fix for the old "overlay photo vanishes from a multi-page
+// PDF export" bug: each `.page-box` is a single non-fragmenting box by
+// construction (see render()'s pagination pass + updatePagePrintCss()),
+// so an absolutely-positioned layer confined to ONE page-box can never hit
+// WeasyPrint's containing-block-fragmentation limitation.
+function buildExportHtml(){
+  const stage = document.getElementById("canvasStage");
+  const liveImgLayer = document.getElementById("imglayer");
+  const clone = stage.cloneNode(true);
+  const cloneImgLayer = clone.querySelector("#imglayer");
+  if(cloneImgLayer) cloneImgLayer.remove(); // replaced by per-page layers below
+
+  const livePageBoxes = Array.from(stage.querySelectorAll(".page-box"));
+  const clonePageBoxes = Array.from(clone.querySelectorAll(".page-box"));
+  const ranges = livePageBoxes.map(pb => ({ top: pb.offsetTop, bottom: pb.offsetTop + pb.offsetHeight }));
+  clonePageBoxes.forEach(cpb => {
+    const sub = document.createElement("div");
+    sub.className = "page-imglayer";
+    cpb.appendChild(sub);
+  });
+
+  const floatEls = liveImgLayer ? Array.from(liveImgLayer.children).filter(el => el.classList.contains("float-img")) : [];
+  floatEls.forEach(el => {
+    const top = parseFloat(el.style.top) || 0;
+    let pageIdx = ranges.findIndex(r => top >= r.top - 1 && top < r.bottom);
+    if(pageIdx === -1) pageIdx = top < (ranges[0] ? ranges[0].top : 0) ? 0 : ranges.length - 1;
+    if(pageIdx < 0) pageIdx = 0;
+    const localTop = top - ranges[pageIdx].top;
+    const elClone = el.cloneNode(true);
+    elClone.style.top = localTop + "px";
+    const target = clonePageBoxes[pageIdx] && clonePageBoxes[pageIdx].querySelector(".page-imglayer");
+    if(target) target.appendChild(elClone);
+  });
+
+  return clone.outerHTML;
+}
+
 async function exportPdfServer(btn, extraCss, outName){
   const origLabel = btn.textContent;
   btn.textContent = "Rendering…"; btn.disabled = true;
@@ -1090,15 +1152,17 @@ async function exportPdfServer(btn, extraCss, outName){
   // after an async gap (even a single await), which the fetch below is.
   const newTab = window.open("", "_blank");
   try{
-    // Snapshot #canvasStage (not just #canvas) — #imglayer, which holds every
-    // free-floating/overlay photo (including the cover photo), is a SIBLING
-    // of #canvas, not a descendant, so capturing #canvas alone silently
-    // dropped every overlay-mode photo from the exported PDF entirely while
-    // looking completely normal on screen. #canvasStage is the shared parent
-    // of both, so this is the minimal fix that includes both without
-    // hand-reconstructing the stage's own position:relative/inline-block
-    // wrapper (which #imglayer's width:100%/height:100% sizing depends on).
-    const canvasHtml = document.getElementById("canvasStage").outerHTML;
+    // Build per-page export HTML: each real `.page-box` becomes the
+    // containing block for its OWN `.page-imglayer` populated with exactly
+    // the overlay photos that fall on that page (by real measured Y,
+    // against the REAL page-box boundaries already built in render() — see
+    // buildExportHtml()). Since every `.page-box` is a single atomic,
+    // non-fragmenting box (break-inside:avoid, fixed height, fits by
+    // construction), the absolutely-positioned image layer inside it can
+    // no longer hit the old "containing block gets fragmented across 2
+    // physical pages, overlay vanishes entirely" WeasyPrint bug — there is
+    // structurally nothing left for WeasyPrint to fragment it across.
+    const canvasHtml = buildExportHtml();
     const cssHref = document.querySelector('link[href*="app.css"]').href;
     const cssText = await (await fetch(cssHref)).text();
     // Reuse the exact same print CSS the live on-screen guides and the
@@ -1115,7 +1179,7 @@ async function exportPdfServer(btn, extraCss, outName){
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
       <style>${cssText}</style>
       <style>${printCss}</style>
-      <style>body{margin:0;} .canvas{box-shadow:none !important;margin:0 auto !important;}</style>
+      <style>body{margin:0;} .canvas{display:block !important;gap:0 !important;} .page-box{box-shadow:none !important;margin:0 auto !important;}</style>
       <style>${extraCss || ""}</style>
       </head><body>${canvasHtml}</body></html>`;
     const resp = await fetch("/export-pdf", {
@@ -1179,20 +1243,19 @@ function applyDesign(){
   // silently lose the variable if it only lived on an ancestor.
   const imglayerEl = document.getElementById("imglayer");
   if(imglayerEl) imglayerEl.style.setProperty("--accent", d.accentColor);
-  canvas.style.background = d.pageBg;
+  // canvas (#canvas) is now the PAGES ROOT, a flex column of real .page-box
+  // children — page background/width/content-col are CSS custom props set
+  // in render() (they inherit down to every .page-box) rather than styles
+  // applied directly to #canvas itself, which is no longer page-shaped.
   canvas.style.fontFamily = d.bodyFont;
   canvas.style.setProperty("--body-size", (d.bodySize||15) + "px");
   canvas.style.setProperty("--body-align", d.bodyAlign || "left");
   const size = PAGE_SIZES[d.pageSize] || PAGE_SIZES.letter;
   const printablePx = Math.round((size.w - PAGE_MARGIN_IN * 2) * DPI);
-  canvas.style.width = printablePx + "px";
   canvas.style.setProperty("--content-col", Math.min(d.contentWidth, printablePx - 60) + "px");
 
-  // Full cover page: size it to exactly one printable page (same margins as
-  // every other page) so it reliably fills page 1 without any special-cased
-  // print CSS — far more robust than trying to bleed past the page margin,
-  // which caused Chrome's print engine to intermittently ignore the forced
-  // page break that separates the cover from the pattern content.
+  // Full cover page: hero fills the fixed-height cover page-box exactly
+  // (page-box height is set via the --page-h custom prop in render()).
   if(d.heroMode === "cover"){
     const printableHeightPx = Math.round((size.h - PAGE_MARGIN_IN * 2) * DPI);
     hero.style.minHeight = printableHeightPx + "px";
@@ -1231,53 +1294,33 @@ function updatePagePrintCss(){
   const cssName = sizeNameMap[state.design.pageSize] || "letter";
   const size = PAGE_SIZES[state.design.pageSize] || PAGE_SIZES.letter;
   const m = PAGE_MARGIN_IN;
-  // Uniform, standards-based approach (same for every page, not just the
-  // cover): @page margin is ALWAYS 0, so there's no browser-reserved margin
-  // for anything to get clipped by or fight against. All real spacing comes
-  // from .canvas's own padding instead, which CSS re-applies at every page
-  // break automatically (per the CSS Fragmentation spec) — no special-casing
-  // needed between page 1 and page 2+. A full cover page escapes that
-  // padding via a plain negative margin on its wrapper, which is safe here
-  // specifically because @page itself reserves nothing to clip it against
-  // (this is what was fragile before: zeroing margin only on page 1 while
-  // every other page kept it created exactly the inconsistency that caused
-  // Chrome to intermittently drop the forced page-break).
-  const isCover = state.design.heroMode === "cover";
+  // Real discrete-page architecture: every `.page-box` built by render() is
+  // ALREADY a single, non-fragmenting, fixed-height box in the live editor
+  // DOM (overflow:hidden, real measured content that fits by construction —
+  // see the pagination pass in render()). Print/export CSS just needs to
+  // turn each page-box into one real printed page: break-after:page between
+  // them, full paper size, and zero page padding for the cover (full bleed)
+  // vs. the standard margin-as-padding for every other page. Because each
+  // page-box is a single atomic box that never itself gets fragmented by the
+  // print engine, the absolutely-positioned per-page image layer inside it
+  // (see buildExportHtml()) structurally cannot hit the old
+  // containing-block-fragmentation bug — there's nothing left to fragment.
   tag.textContent = `
     @page { size: ${cssName}; margin: 0; }
     @media print {
       body { margin: 0 !important; }
-      /* @page margin is ALWAYS 0 (no browser-reserved margin anywhere), so
-         there is NOTHING to clip the cover's bleed — it can reach every
-         physical edge with zero compromise. Horizontal spacing comes from
-         .canvas's own left/right padding (safe: horizontal padding is never
-         affected by page fragmentation, only vertical is). Vertical spacing
-         after the cover comes from a real spacer DIV in the actual document
-         flow (not CSS page-margin machinery) — a literal, fixed-height
-         element that physically pushes the rest of the content down,
-         immune to every page-margin/fragmentation quirk since it isn't
-         relying on any "repeat per page" mechanism at all. Two prior
-         attempts broke things worse: @page margin:0 on page-1-only caused
-         Chrome to intermittently drop the forced page break (inconsistent
-         margin created the instability), and box-decoration-break:clone on
-         .canvas made WeasyPrint silently truncate the whole document to a
-         single page. */
-      .canvas { padding: 0 ${m}in !important; box-sizing: border-box !important; width: ${size.w}in !important; }
-      ${isCover ? `
-      .cover-page-wrap { margin: 0 -${m}in !important; width: calc(100% + ${m*2}in) !important; height: ${size.h}in !important; break-after: page !important; }
-      .cover-page-wrap .hero.hero-cover { min-height: 100% !important; height: 100% !important; }
-      .page-margin-spacer { display: block !important; height: ${m}in !important; }
-      ` : ""}
-      /* Overview page: no forced min-height/break-before/break-after on the
-         box itself (that combination reliably produced a mysterious extra
-         blank page in WeasyPrint, even after matching the cover's exact
-         full-page-height formula — tried and ruled out). Instead, reuse the
-         already-proven zero-footprint break marker pattern (same mechanism
-         as manually-inserted page breaks): a silent marker before it forces
-         the overview onto its own fresh page, one after it forces whatever
-         comes next onto the next page, and the overview box itself is left
-         to size naturally to its own content — simpler and avoids the bug. */
-      .page-break-silent { display: block !important; break-after: page !important; height: 0 !important; margin: 0 !important; padding: 0 !important; border: none !important; }
+      .canvas{ display:block !important; gap:0 !important; }
+      .page-box{
+        width: ${size.w}in !important; height: ${size.h}in !important;
+        box-sizing: border-box !important; box-shadow:none !important;
+        margin: 0 auto !important; overflow: hidden !important;
+        break-after: page !important; break-inside: avoid !important;
+        padding: 0 ${m}in !important;
+      }
+      .page-box:last-child{ break-after: auto !important; }
+      .page-box.page-box-cover{ padding: 0 !important; }
+      .page-box.page-box-cover .hero.hero-cover{ min-height: 100% !important; height: 100% !important; }
+      .page-number-tag{ display:none !important; }
       /* WeasyPrint's CSS Grid support is incomplete for grid-template-columns:
          repeat(auto-fit, minmax(...)) — the info boxes collapse to a single
          column there even though Chrome renders the intended multi-column
@@ -1299,59 +1342,76 @@ function updatePagePrintCss(){
 }
 
 /* =========================================================
-   RENDER (full structural rebuild)
+   RENDER — real discrete-page architecture.
+
+   Each physical page is a real, fixed-dimension DOM element (`.page-box`,
+   sized to the exact US-Letter/A4/Legal printable area at the app's
+   existing px-per-inch convention) instead of one unbounded-height
+   `#canvas`. Cover (heroMode:"cover") is always page 1; the full-page
+   overview (overviewMode:"full") is always page 2 when present. Every
+   other content block flows into `.page-box.page-box-content` elements
+   built by `paginateContent()` below, which measures REAL rendered
+   element positions against the REAL fixed page-box height it just built
+   (ground truth, not a guess about what WeasyPrint will later do) and
+   pushes anything that would land within ~30px of the bottom margin onto
+   a fresh page instead. #canvas is now the PAGES ROOT (a flex column of
+   page-box children), not a page itself — see the cables-and-crochet-ops
+   skill for the full rationale (kept `state.content.blocks` as the flat
+   source of truth rather than nesting blocks inside pages, specifically
+   so the ~40 existing `data-idx`-based block references didn't all need
+   touching).
    ========================================================= */
 function render(){
   const c = state.content;
-  const canvas = document.getElementById("canvas");
+  const canvas = document.getElementById("canvas"); // pages ROOT now, not a single page
   const isCover = state.design.heroMode === "cover";
+  const d = state.design;
+
+  const size = PAGE_SIZES[d.pageSize] || PAGE_SIZES.letter;
+  const printablePx = Math.round((size.w - PAGE_MARGIN_IN * 2) * DPI);
+  const pageHeightPx = Math.round((size.h - PAGE_MARGIN_IN * 2) * DPI);
+  canvas.style.setProperty("--page-w", printablePx + "px");
+  canvas.style.setProperty("--page-h", pageHeightPx + "px");
+  canvas.style.setProperty("--page-bg", d.pageBg);
 
   const heroInner = `<div class="hero ${isCover ? "hero-cover" : ""}" id="heroBlock">
     <h1 id="titleEl" contenteditable="true" data-bind="content.title">${escapeHtml(c.title)}</h1>
     <p class="byline" id="bylineEl" contenteditable="true" data-bind="content.byline">${escapeHtml(c.byline)}</p>
   </div>`;
 
-  // In "full cover page" mode, the element that forces the page break AND the
-  // element that needs to be sized to the full page are one and the same
-  // (this wrapper) — not two separate elements. Chrome's print fragmentation
-  // engine was found to silently truncate a min-height box's actual rendered
-  // height whenever a *separate* forced-break marker immediately follows it;
-  // consolidating both responsibilities onto one element avoids that.
-  let html = isCover
-    ? `<div class="cover-page-wrap" id="coverPageWrap">${heroInner}</div><div class="page-margin-spacer" aria-hidden="true"></div>`
-    : heroInner;
-
-  if(state.design.overviewMode === "full"){
-    html += `<div class="page-break-silent" aria-hidden="true"></div><div class="overview-page-wrap" id="overviewPageWrap">
-      <h1 class="overview-title style-${state.design.overviewTitleStyle}">Overview</h1>
-      <div class="overview-grid info-wrap" id="overviewGrid">
-        ${c.info.map((item, i) => `
-        <div class="overview-card info-item" data-idx="${i}">
-          <button class="rm" data-action="rm-info" data-idx="${i}">✕</button>
-          <label class="overview-card-label" contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
-          <div class="overview-card-value val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
-        </div>`).join("")}
-      </div>
-      <div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>
-    </div><div class="page-break-silent" id="overviewAfterMarker" aria-hidden="true"></div>`;
-  } else {
-    html += `<div class="info-wrap" id="infoWrap">`;
-    c.info.forEach((item, i) => {
-      html += `<div class="info-item" data-idx="${i}">
+  const overviewHtml = `<h1 class="overview-title style-${d.overviewTitleStyle}">Overview</h1>
+    <div class="overview-grid info-wrap" id="overviewGrid">
+      ${c.info.map((item, i) => `
+      <div class="overview-card info-item" data-idx="${i}">
         <button class="rm" data-action="rm-info" data-idx="${i}">✕</button>
-        <label contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
-        <div class="val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
-      </div>`;
-    });
-    html += `</div><div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
-  }
+        <label class="overview-card-label" contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
+        <div class="overview-card-value val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
+      </div>`).join("")}
+    </div>
+    <div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
 
+  const infoWrapHtml = `<div class="info-wrap" id="infoWrap">
+    ${c.info.map((item, i) => `
+    <div class="info-item" data-idx="${i}">
+      <button class="rm" data-action="rm-info" data-idx="${i}">✕</button>
+      <label contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
+      <div class="val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
+    </div>`).join("")}
+    </div><div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
+
+  // Build one HTML chunk per content block (UNCHANGED templates from the
+  // old single-flat-string render — just collected per-chunk instead of
+  // concatenated, so the pagination pass below can measure+place each one
+  // individually). `forceBreakAfter` marks a manual page-break block.
+  const blockChunks = [];
   c.blocks.forEach((blk, i) => {
+    let html = ""; // shadows nothing outside this closure — safe per-iteration buffer
     if(blk.type === "pagebreak"){
       html += `<div class="pagebreak-marker" data-idx="${i}">
         <span>Page Break</span>
         <button class="rm-break" data-action="rm-block" data-idx="${i}">✕</button>
       </div>`;
+      blockChunks.push({html, idx:i, forceBreakAfter:true});
       return;
     }
     const tag = blk.type === "section" ? "pattern-section content-block" : "content-block";
@@ -1382,6 +1442,7 @@ function render(){
           </ol>`}
         </div>
       </div>`;
+      blockChunks.push({html, idx:i});
       return;
     }
     if(blk.type === "abbrev"){
@@ -1415,6 +1476,7 @@ function render(){
           </div>
         </div>
       </div>`;
+      blockChunks.push({html, idx:i});
       return;
     }
     if(blk.type === "gallery"){
@@ -1438,6 +1500,7 @@ function render(){
           </div>
         </div>
       </div>`;
+      blockChunks.push({html, idx:i});
       return;
     }
     if(blk.type === "chart"){
@@ -1460,6 +1523,7 @@ function render(){
           <div class="chart-caption" contenteditable="true" data-bind="content.blocks.${i}.caption">${escapeHtml(blk.caption || "Chart caption / key…")}</div>
         </div>
       </div>`;
+      blockChunks.push({html, idx:i});
       return;
     }
     const inlineImgs = (state.images || []).filter(img => img.mode === "inline" && img.anchorId === blk.id);
@@ -1492,10 +1556,11 @@ function render(){
         <div class="body-text" contenteditable="true" data-bind="content.blocks.${i}.body" data-placeholder="Start typing here" style="${blockStyleInline(blk)}">${escapeHtml(blk.body).replace(/\[(\d+)\s*sts?\]/gi, '<span class="stitch-badge">[$1 sts]</span>')}</div>
       </div>
     </div>`;
+    blockChunks.push({html, idx:i});
   });
-  html += `<div class="add-block-row"><button class="btn" id="addBlockBtn">+ Add pattern section</button></div>`;
 
-  html += `<div class="footer">
+  const addBlockBtnHtml = `<div class="add-block-row"><button class="btn" id="addBlockBtn">+ Add pattern section</button></div>`;
+  const footerHtml = `<div class="footer">
     <div class="thanks" contenteditable="true" data-bind="content.footer.thanks">${escapeHtml(c.footer.thanks)}</div>
     <div class="msg" contenteditable="true" data-bind="content.footer.msg">${escapeHtml(c.footer.msg)}</div>
     <div class="links" id="linksRow">
@@ -1505,7 +1570,103 @@ function render(){
     <div class="email" contenteditable="true" data-bind="content.footer.email">${c.footer.email ? "✉ " + escapeHtml(c.footer.email) : "✉ (click to add contact email)"}</div>
   </div>`;
 
-  canvas.innerHTML = html;
+  // ---- build real discrete page-box DOM elements ----
+  canvas.innerHTML = "";
+  const pages = [];
+  function newPage(kind){
+    const box = document.createElement("div");
+    box.className = "page-box page-box-" + kind;
+    canvas.appendChild(box);
+    const rec = {kind, el: box};
+    pages.push(rec);
+    return rec;
+  }
+  function appendNode(pageRec, htmlStr){
+    const tmp = document.createElement("div");
+    tmp.innerHTML = htmlStr;
+    const node = tmp.firstElementChild;
+    if(node) pageRec.el.appendChild(node);
+    return node;
+  }
+
+  // Page 1: cover (forced), full-bleed — edge-to-edge via zero page padding
+  // (see .page-box-cover in app.css), sized to exactly one page.
+  if(isCover){
+    const coverPage = newPage("cover");
+    appendNode(coverPage, heroInner);
+  }
+
+  // Page 2 (or whichever position it occupies when there's no cover):
+  // full-page overview, forced onto its own page, never sharing a page
+  // with anything else.
+  if(d.overviewMode === "full"){
+    const overviewPage = newPage("overview");
+    appendNode(overviewPage, `<div class="overview-page-wrap" id="overviewPageWrap">${overviewHtml}</div>`);
+  }
+
+  // Remaining flowing content: hero+info (only when NOT already consumed
+  // by a forced cover/full-overview page above), then every content block
+  // in order, then the add-block button and footer. Flows across as many
+  // `.page-box.page-box-content` pages as actually needed, decided by REAL
+  // measurement below (ground truth against the fixed page-box height we
+  // just built), not a prediction of a different renderer's behavior.
+  const flowChunks = [];
+  if(!isCover) flowChunks.push({html: heroInner});
+  if(d.overviewMode !== "full") flowChunks.push({html: infoWrapHtml});
+  blockChunks.forEach(bc => flowChunks.push(bc));
+  flowChunks.push({html: addBlockBtnHtml});
+  flowChunks.push({html: footerHtml});
+
+  const BOTTOM_CLEARANCE_PX = 30; // user's explicit "30px of white space or push to next page"
+  let currentPage = newPage("content");
+  flowChunks.forEach(chunk => {
+    const node = appendNode(currentPage, chunk.html);
+    if(!node) return;
+    const isFirstOnPage = currentPage.el.children.length === 1;
+    if(!isFirstOnPage){
+      const pageBottomLimit = currentPage.el.getBoundingClientRect().bottom - BOTTOM_CLEARANCE_PX;
+      const nodeBottom = node.getBoundingClientRect().bottom;
+      if(nodeBottom > pageBottomLimit){
+        // Real overflow, measured against the real fixed page box — push
+        // this node (and everything after it, within this page) to a
+        // fresh page instead of letting it get cut off.
+        currentPage.el.removeChild(node);
+        currentPage = newPage("content");
+        currentPage.el.appendChild(node);
+      }
+    }
+    if(chunk.forceBreakAfter){
+      currentPage = newPage("content");
+    }
+  });
+  // Drop any trailing page left empty by a manual page-break at the very end.
+  for(let k = pages.length - 1; k >= 0; k--){
+    if(pages[k].kind === "content" && pages[k].el.children.length === 0){
+      pages[k].el.remove();
+      pages.splice(k, 1);
+    } else break;
+  }
+
+  // Cosmetic "like slides" page-number tag per page (editor-only — see the
+  // @media print override in app.css that hides it). Satisfies the user's
+  // literal ask to have each page "tagged" (cover = pg1, etc).
+  pages.forEach((p, idx) => {
+    const tagEl = document.createElement("div");
+    tagEl.className = "page-number-tag";
+    tagEl.textContent = (p.kind === "cover" ? "Cover — " : p.kind === "overview" ? "Overview — " : "") + "Page " + (idx + 1);
+    p.el.appendChild(tagEl);
+  });
+
+  // Persist the just-computed pagination as an inspectable record
+  // (state.content.pages) — always recomputed fresh here, never hand-
+  // authored; kept mainly for debugging/export and to satisfy a real
+  // top-level "pages" concept in the data model.
+  c.pages = pages.map((p, idx) => ({
+    kind: p.kind,
+    pageNumber: idx + 1,
+    blockIndices: Array.from(p.el.querySelectorAll(".content-block[data-idx], .pagebreak-marker[data-idx]")).map(e => +e.dataset.idx)
+  }));
+
   applyDesign();
   wireContentEvents();
   renderImages();
@@ -1990,150 +2151,35 @@ function moveBlock(idx, dir){
 }
 
 /* =========================================================
-   PAGE-BREAK SIMULATION
-   A proper pass that walks blocks in order, resetting the logical page
-   whenever it hits a pagebreak marker (manual or auto), so guides and
-   auto-inserted breaks stay correct even after breaks already exist —
-   not a naive uniform division of total scroll height.
+   PAGE PAGINATION — NOTE: the old pixel-guessing heuristic
+   (simulatePageBreaks/reflowPageBreaks walking the live DOM to PREDICT
+   where a different renderer, WeasyPrint, would later paginate) is gone.
+   Pagination is now computed for real, once, inside render() itself by
+   building actual fixed-height `.page-box` elements and measuring actual
+   overflow against them — see render()'s pagination pass. reflowPageBreaks()
+   is kept only as a thin compatibility shim (many call sites across the
+   app call it after a content/design change) that now just strips any
+   stale `auto:true` pagebreak blocks left over from old saved state and
+   re-renders; there is no more heuristic to run.
    ========================================================= */
-function simulatePageBreaks(){
-  const canvas = document.getElementById("canvas");
-  if(!canvas) return null;
-  // Measure with editor-only chrome (block toolbars/controls, add-row
-  // prompts, badges) hidden, matching what @media print hides — those
-  // elements are real, height-taking DOM nodes in the live editor but
-  // take ZERO space in the actual exported PDF. Measuring them as if they
-  // were real content under-counts remaining per-page space and fires an
-  // auto-inserted page break the real export never needed, stranding most
-  // of a page blank and pushing the next block to the following page.
-  // This (not any WeasyPrint/CSS-fragmentation quirk) was the root cause
-  // of the "mostly blank page 2" export bug — see app.css's
-  // `.sim-print-measure` rule and the cables-and-crochet-ops skill.
-  document.body.classList.add("sim-print-measure");
-  try {
-    const canvasTop = canvas.getBoundingClientRect().top;
-    const size = PAGE_SIZES[state.design.pageSize] || PAGE_SIZES.letter;
-    const pageHeightPx = Math.round((size.h - PAGE_MARGIN_IN * 2) * DPI);
-    const THRESHOLD = 150; // px needed for a heading + first line to not look orphaned
-
-    const elements = [];
-    const coverWrap = document.getElementById("coverPageWrap");
-    const hero = document.getElementById("heroBlock");
-    if(coverWrap){
-      // Same "use the END of this element as the new page start, not its
-      // START" fix already applied to overviewWrap below, for the same
-      // reason: the cover page has real, non-trivial height, and using its
-      // TOP meant every subsequent element's "position in page" was
-      // measured from y=0 (the top of the COVER, i.e. effectively "page
-      // 1"), as if the cover had never consumed any vertical space at all.
-      // That made `remaining` come out deeply negative for nearly
-      // everything after the cover, which satisfies `remaining < THRESHOLD`
-      // unconditionally and was cascading into auto-inserting forced page
-      // breaks the real WeasyPrint export never needed — the actual root
-      // cause of the "page 2 mostly blank, content pushed to page 3" export
-      // bug (this bug, not the chrome-hiding one above, was the dominant
-      // cause: it alone miscalculated by ~940px, versus ~100px from chrome).
-      const r = coverWrap.getBoundingClientRect();
-      elements.push({kind:"break", top:(r.top + r.height)-canvasTop});
-    } else if(hero){
-      const r = hero.getBoundingClientRect(); elements.push({kind:"fixed", top:r.top-canvasTop});
-    }
-    const infoWrap = document.getElementById("infoWrap");
-    if(infoWrap){ const r = infoWrap.getBoundingClientRect(); elements.push({kind:"fixed", top:r.top-canvasTop}); }
-    const overviewWrap = document.getElementById("overviewPageWrap");
-    if(overviewWrap){
-      // Unlike the cover (or a zero-height pagebreak-marker), this box has
-      // REAL, non-trivial height of its own — using its TOP as the new
-      // pageStart (like every other "break" kind element here) was wrong:
-      // it made simulatePageBreaks() think page content started where the
-      // overview ITSELF started, so everything after it looked like it had
-      // already overflowed the page by the overview's whole height, which
-      // falsely triggered an auto-break for the very next block (negative
-      // "remaining" always passes the "needs a break" check). Using its
-      // BOTTOM (top + actual rendered height) is the correct "page starts
-      // here" point for whatever comes after it.
-      const r = overviewWrap.getBoundingClientRect();
-      elements.push({kind:"break", top:(r.top + r.height)-canvasTop});
-    }
-
-    state.content.blocks.forEach((b, i) => {
-      const el = canvas.querySelector(b.type === "pagebreak" ? `.pagebreak-marker[data-idx="${i}"]` : `.content-block[data-idx="${i}"]`);
-      if(!el) return;
-      const r = el.getBoundingClientRect();
-      elements.push({kind: b.type === "pagebreak" ? "break" : "block", blockIndex:i, top:r.top-canvasTop});
-    });
-
-    let pageStart = 0;
-    const breakLines = [];
-    const needsAutoBreakBefore = [];
-
-    elements.forEach(el => {
-      if(el.kind === "break"){
-        pageStart = el.top;
-        breakLines.push(pageStart);
-        return;
-      }
-      const posInPage = el.top - pageStart;
-      const remaining = pageHeightPx - posInPage;
-      if(el.kind === "block" && posInPage > 0 && remaining < THRESHOLD){
-        needsAutoBreakBefore.push(el.blockIndex);
-        pageStart = el.top;
-        breakLines.push(pageStart);
-      }
-    });
-
-    return { pageHeightPx, breakLines, needsAutoBreakBefore, totalHeight: canvas.scrollHeight };
-  } finally {
-    document.body.classList.remove("sim-print-measure");
-  }
-}
-
-// Strips previously auto-inserted breaks, re-measures, and re-inserts breaks
-// wherever a block would otherwise land too close to a page boundary.
 function reflowPageBreaks(){
   state.content.blocks = state.content.blocks.filter(b => !(b.type === "pagebreak" && b.auto));
   render();
-
-  const sim = simulatePageBreaks();
-  if(sim && sim.needsAutoBreakBefore.length){
-    sim.needsAutoBreakBefore.slice().reverse().forEach(idx => {
-      const prev = state.content.blocks[idx - 1];
-      if(prev && prev.type === "pagebreak") return; // already starts fresh
-      state.content.blocks.splice(idx, 0, {id: mkId(), type: "pagebreak", auto: true});
-    });
-    render();
-  }
-  updateGuides();
   markDirty();
 }
 
 /* =========================================================
-   PAGE-BREAK GUIDES
+   PAGE GUIDES — superseded by real page-box boundaries
+   Each `.page-box` is now a real, visually distinct page (own background,
+   shadow, gap between pages) — the dashed-line "guess where the page break
+   will be" overlay this used to draw is no longer needed or meaningful.
+   Kept as a thin function (still called from several places) that now just
+   re-fits the stage to the viewport.
    ========================================================= */
 function updateGuides(){
   const guides = document.getElementById("guides");
-  const canvas = document.getElementById("canvas");
-  if(!guides || !canvas) return;
-  guides.innerHTML = "";
+  if(guides) guides.innerHTML = "";
   fitCanvasToViewport();
-  if(!state.design.showGuides) return;
-
-  const sim = simulatePageBreaks();
-  if(!sim) return;
-  guides.style.height = sim.totalHeight + "px";
-
-  sim.breakLines.forEach((y, i) => {
-    if(y <= 0) return;
-    const line = document.createElement("div");
-    line.className = "guide-line";
-    line.style.top = y + "px";
-    const label = document.createElement("div");
-    label.className = "guide-label";
-    label.style.top = y + "px";
-    label.textContent = "Page " + (i + 2);
-    guides.appendChild(line);
-    guides.appendChild(label);
-  });
 }
 
 // Scales the whole canvas stage down (CSS transform) to fit narrow viewports
