@@ -42,9 +42,29 @@ except ImportError:
     HAVE_PLAYWRIGHT = False
 
 class SmartCacheHandler(http.server.SimpleHTTPRequestHandler):
+    def send_response(self, code, message=None):
+        # Track the status code being sent so end_headers() can tell a real
+        # 200 apart from a 404/5xx -- see the comment there for why this
+        # matters (a stale-before-fix missing asset getting cached forever).
+        self._last_status = code
+        super().send_response(code, message)
+
     def end_headers(self):
         path = self.path.split("?", 1)[0]
-        if path in NO_CACHE_PATHS:
+        status = getattr(self, "_last_status", 200)
+        if path in NO_CACHE_PATHS or status >= 400:
+            # A 404/500 must NEVER get the forever-cache header below --
+            # confirmed bug: default-cover-photo.jpg got requested once
+            # before the file existed, came back 404 WITH
+            # "Cache-Control: public, max-age=31536000, immutable" (this
+            # branch used to apply unconditionally, keyed only on path, not
+            # status), and Cloudflare's edge cached that 404 for the full
+            # year -- the file was later added and deployed correctly, but
+            # every visitor kept getting the stale cached 404 regardless,
+            # since nothing ever re-asked the origin. An error response
+            # must always be either not-cached or very short-lived, so a
+            # fixed/added file is visible again right away without
+            # depending on someone remembering to manually purge a CDN.
             self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
