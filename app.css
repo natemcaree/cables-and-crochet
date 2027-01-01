@@ -1413,6 +1413,13 @@ textarea.guide-input{resize:vertical;font-family:inherit;}
 .gmr-heading-input{flex:1;min-width:120px;margin-bottom:0 !important;font-weight:700;}
 .gmr-thumb{width:44px;height:34px;object-fit:cover;border-radius:6px;border:1px solid #e3e3e8;flex-shrink:0;}
 .gmr-rm{border:none;background:transparent;color:#c44;cursor:pointer;font-size:12px;padding:2px;flex-shrink:0;}
+.guide-abbrev-box{border:1.5px solid #ececf2;border-radius:10px;padding:12px;background:#fafafc;}
+.guide-abbrev-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
+.guide-abbrev-chip{
+  display:inline-flex;align-items:center;gap:5px;background:#fff;border:1.5px solid #e3e3e8;
+  border-radius:20px;padding:4px 6px 4px 10px;font-size:12.5px;
+}
+.guide-abbrev-chip button{border:none;background:transparent;color:#c44;cursor:pointer;font-size:11px;padding:2px;}
 .guide-info-row, .guide-section-row{
   border:1.5px solid #ececf2;border-radius:10px;padding:12px;margin-bottom:10px;background:#fafafc;
 }

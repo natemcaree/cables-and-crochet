@@ -70,7 +70,7 @@ const ABBREV_BANK = {
     ["MC","magic circle"], ["BLO","back loop only"], ["FLO","front loop only"], ["sk","skip"],
   ],
 };
-function openAbbrevPicker(anchorBtn, blkIdx){
+function openAbbrevPicker(anchorBtn, blkIdx, onDone){
   document.querySelectorAll(".abbrev-pick-popover").forEach(p => p.remove());
   const r = anchorBtn.getBoundingClientRect();
   const pop = document.createElement("div");
@@ -115,6 +115,7 @@ function openAbbrevPicker(anchorBtn, blkIdx){
     });
     pop.remove();
     render(); markDirty();
+    if(onDone) onDone();
   };
   setTimeout(() => {
     document.addEventListener("pointerdown", function closeOnce(ev){
@@ -1045,6 +1046,39 @@ function renderStepsTableRowsHtml(blk, i){
             </div>`).join("")}
           </div>
           <button class="btn small" data-action="table-row-add" data-idx="${i}">+ Add step</button>`;
+}
+// Abbreviations is an auto-populated block present in every preset (and
+// via the "lazy" random-fill slider), but it's its own top-level block
+// type -- neither the "info" step's label/value specs NOR the "sections"
+// step's section/chart/table list include it, so it was previously
+// completely invisible anywhere in the wizard despite affecting the real
+// page. Surfaced here, in the pattern-specs step, as a compact preview
+// with add/remove per term -- per explicit feedback it "should also show
+// up in the pattern specs portion of the guide."
+function renderGuideAbbrevBox(){
+  const idx = (state.content.blocks || []).findIndex(b => b.type === "abbrev");
+  if(idx === -1){
+    return `
+      <div class="guide-add-row" id="guideAddAbbrev" style="margin-top:14px;">🔤 + Add an Abbreviations list</div>`;
+  }
+  const blk = state.content.blocks[idx];
+  const items = blk.items || [];
+  return `
+    <div class="guide-abbrev-box" style="margin-top:14px;">
+      <div class="gmr-table-head">
+        <span class="gmr-icon">🔤</span>
+        <span class="gmr-heading-input" style="font-weight:700;flex:1;">${escapeHtml(blk.heading || "Abbreviations")} <span style="font-weight:400;color:#8a8a92;font-size:12px;">(auto-included)</span></span>
+        <button class="gmr-rm" data-media-rm="${idx}" title="Remove this whole list">✕</button>
+      </div>
+      <div class="guide-abbrev-chips">
+        ${items.map((it, j) => `
+        <span class="guide-abbrev-chip">
+          <b>${escapeHtml(it.abbr)}</b> = ${escapeHtml(it.def)}
+          <button data-abbrev-item-rm="${idx}" data-j="${j}" title="Remove">✕</button>
+        </span>`).join("") || '<span class="hint" style="margin:0;">No terms yet.</span>'}
+      </div>
+      <button class="guide-media-btn" id="guideAbbrevAdd" data-abbrev-idx="${idx}" type="button" style="margin-top:8px;">+ Add abbreviation</button>
+    </div>`;
 }
 function sectionBodyPlaceholder(heading){
   const h = (heading || "").trim();
@@ -3720,6 +3754,7 @@ function renderGuideStep(){
             <button data-reorder="info-up" data-idx="${i}" title="Move up" ${i===0?"disabled":""}>↑</button>
             <button data-reorder="info-down" data-idx="${i}" title="Move down" ${i===infoList.length-1?"disabled":""}>↓</button>
           </div>
+          <button class="gmr-rm" data-info-rm="${i}" title="Delete this spec">✕</button>
         </div>
         <textarea class="guide-input guide-input-value" data-info-value="${i}" placeholder="e.g. One Size — fits 54–58 cm head circumference" rows="4">${escapeHtml(item.value)}</textarea>
       </div>`;
@@ -3729,7 +3764,8 @@ function renderGuideStep(){
       <h2 class="guide-question">Fill in the pattern specs</h2>
       <p class="hint" style="margin-top:-6px;">Sizing, gauge, needles/hook, yarn — whatever applies to your pattern. These show up in the info boxes at the top of the page, in this order.</p>
       <div class="guide-info-list">${rows}</div>
-      <div class="guide-add-row" id="guideAddInfo">+ Add another spec</div>`;
+      <div class="guide-add-row" id="guideAddInfo">+ Add another spec</div>
+      ${renderGuideAbbrevBox()}`;
   } else if(key === "sections"){
     // Unified chronological list: every section/text row PLUS every
     // standalone chart/table row (one not immediately attached to a
@@ -3947,6 +3983,32 @@ function renderGuideStep(){
     state.content.info.push({label: next, value: ""});
     renderGuideStep();
   };
+  box.querySelectorAll('[data-info-rm]').forEach(btn => {
+    btn.onclick = () => {
+      state.content.info.splice(+btn.dataset.infoRm, 1);
+      markDirty();
+      renderGuideStep();
+    };
+  });
+  const addAbbrevBtn = document.getElementById("guideAddAbbrev");
+  if(addAbbrevBtn) addAbbrevBtn.onclick = () => {
+    state.content.blocks.push({id: mkId(), type: "abbrev", heading: "Abbreviations", columns: 2, items: []});
+    markDirty(); render(); reflowPageBreaks();
+    renderGuideStep();
+  };
+  const abbrevAddBtn = document.getElementById("guideAbbrevAdd");
+  if(abbrevAddBtn) abbrevAddBtn.onclick = () => {
+    openAbbrevPicker(abbrevAddBtn, +abbrevAddBtn.dataset.abbrevIdx, renderGuideStep);
+  };
+  box.querySelectorAll('[data-abbrev-item-rm]').forEach(btn => {
+    btn.onclick = () => {
+      const blk = state.content.blocks[+btn.dataset.abbrevItemRm];
+      if(!blk || !blk.items) return;
+      blk.items.splice(+btn.dataset.j, 1);
+      markDirty(); render(); reflowPageBreaks();
+      renderGuideStep();
+    };
+  });
 
   box.querySelectorAll('[data-sec-heading]').forEach(inp => {
     inp.oninput = e => { state.content.blocks[+e.target.dataset.secHeading].heading = e.target.value; markDirty(); };
