@@ -46,7 +46,9 @@ visitors keep the stale cached file indefinitely.
 
 1. Provision a small instance (1 vCPU / 1GB is plenty — this is a stdlib
    HTTP server plus WeasyPrint, no database).
-2. Install system deps WeasyPrint needs for font/text rendering (Debian/Ubuntu):
+2. Install system deps WeasyPrint needs for font/text rendering, plus the
+   system libraries Chromium needs for Playwright-based PDF export
+   (Debian/Ubuntu):
    ```bash
    sudo apt-get update && sudo apt-get install -y \
      python3-venv python3-pip \
@@ -56,8 +58,22 @@ visitors keep the stale cached file indefinitely.
    (On older Ubuntu/Debian releases this package is named
    `libgdk-pixbuf2.0-0` instead — try that if the above 404s.)
 3. Clone this repo, create the venv, install requirements (see above).
-4. Run it as a **user-level** systemd service (as the deploy user, not
-   root) so it can be restarted without `sudo` — important for step 5's
+4. **One-time**, install Chromium's own system libraries (NSS, ATK, etc.)
+   and the browser binary itself — needed by the PDF export endpoint
+   (`/export-pdf-playwright` in `server.py`), which drives a real headless
+   Chromium via Playwright rather than WeasyPrint (see "PDF export" above):
+   ```bash
+   sudo .venv/bin/playwright install-deps chromium   # system libraries, needs sudo
+   .venv/bin/playwright install chromium             # ~130MB browser binary, no sudo
+   ```
+   The GitHub Actions deploy workflow (see below) re-runs the second
+   command (no sudo needed, idempotent) on every deploy so a fresh venv
+   always has the browser binary present — but the FIRST command (system
+   libraries) is deliberately NOT automated, since the CI deploy account
+   intentionally has no sudo access (see the CD section below) — re-run it
+   manually after any OS-level upgrade that might drop those libraries.
+5. Run it as a **user-level** systemd service (as the deploy user, not
+   root) so it can be restarted without `sudo` — important for step 6's
    CI deploys, since giving a CI-controlled account passwordless root via
    `sudo` is a bigger blast radius than it needs to be:
    ```bash
@@ -83,7 +99,7 @@ visitors keep the stale cached file indefinitely.
    systemctl --user enable --now patternstudio
    systemctl --user status patternstudio   # should say "active (running)"
    ```
-5. Put it behind Nginx (or Caddy) for TLS + a real domain, and let that
+6. Put it behind Nginx (or Caddy) for TLS + a real domain, and let that
    reverse proxy add `gzip`/`brotli` compression — the Python server itself
    doesn't compress responses. Minimal Nginx snippet:
    ```nginx
@@ -108,10 +124,13 @@ only the systemd `Environment=` line (and your reverse proxy) differ.
 push to `main` (or on-demand via the Actions tab → "Run workflow").
 
 It runs: `git fetch && git reset --hard origin/main` → `pip install -r
-requirements.txt` → `systemctl --user restart patternstudio`, so the
-server's repo checkout must be a clean clone of this repo with `.venv`
-already created once (step 3 above) and the user-level systemd service
-already installed (step 4 above). Deliberately uses `systemctl --user`
+requirements.txt` → `playwright install chromium` (re-downloads the
+browser binary if missing, no-op otherwise) → `systemctl --user restart
+patternstudio`, so the server's repo checkout must be a clean clone of
+this repo with `.venv` already created once (step 3 above), Chromium's
+system libraries already installed once (step 4 above), and the
+user-level systemd service already installed (step 5 above). Deliberately
+uses `systemctl --user`
 rather than `sudo systemctl` — no `sudo`/root privileges are needed or
 granted to the CI-controlled deploy account at all.
 
@@ -134,9 +153,18 @@ Once those 5 secrets exist, every push to `main` auto-deploys.
 
 ## Known limitations / things to verify after deploying
 
-- WeasyPrint needs system font packages installed for the Google Fonts
-  used here (Playfair Display, Lato, etc. are loaded over the network via
-  `<link>`, which WeasyPrint *can* fetch at render time — but a fully
-  offline/airgapped box would need local font files instead).
-- `/export-pdf` has no rate limiting or request size cap — add one (e.g. in
-  Nginx) before exposing this publicly at scale.
+- PDF export (`/export-pdf-playwright`) uses a real headless Chromium via
+  Playwright — it fetches Google Fonts over the network the same way a
+  real browser tab would, so a fully offline/airgapped box would need
+  local font files instead. The older WeasyPrint-based `/export-pdf`
+  endpoint is still present (unused by the client now, kept as a
+  fallback) and has the same network-fonts caveat.
+- Each export launches a fresh headless Chromium process server-side —
+  more memory/CPU per request than WeasyPrint's pure-Python rendering,
+  though still light for a single-user app. If this ever needs to serve
+  many concurrent exports, consider reusing one long-lived `Browser`
+  instance (opening a new `page` per request) instead of launching a
+  whole new browser per export.
+- Neither `/export-pdf` nor `/export-pdf-playwright` have rate limiting or
+  a request size cap — add one (e.g. in Nginx) before exposing this
+  publicly at scale.

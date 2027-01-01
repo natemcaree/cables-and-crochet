@@ -23,6 +23,7 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             .venv/bin/pip install -r requirements.txt --quiet
+            .venv/bin/playwright install chromium --no-progress 2>/dev/null || true
             systemctl --user restart patternstudio
             sleep 1
             systemctl --user is-active --quiet patternstudio && echo "patternstudio is running"
