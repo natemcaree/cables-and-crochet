@@ -1815,117 +1815,62 @@ function buildExportHtml(){
 async function exportPdfServer(btn, extraCss, outName){
   const origLabel = btn.textContent;
   btn.textContent = "Rendering…"; btn.disabled = true;
-  // "Is it not just easier to display the full page to the user with
-  // the cuts, then just blow up the cuts to full size on the back end
-  // and screenshot then couple them together into a PDF?" -- yes: this
-  // whole session's export bugs (photo overlap, stray toolbar
-  // artifacts, coordinate-space drift) all trace back to WeasyPrint
-  // being a SEPARATE rendering engine from the browser the user is
-  // actually looking at, with its own font metrics and CSS quirks. A
-  // literal screenshot of each already-correctly-laid-out .page-box (in
-  // the user's own browser, pixel-identical to what they see) sidesteps
-  // that whole category of bugs entirely -- there's no second rendering
-  // engine left to disagree with the first one. html2canvas rasterizes
-  // each real page-box to a canvas at 2x for print sharpness; jsPDF
-  // assembles those page images into a real multi-page PDF sized to the
-  // actual paper dimensions; jsPDF's .save() triggers a real forced
-  // browser download (a Blob + <a download> click under the hood, the
-  // same mechanic Canva uses), no server round-trip needed at all.
+  // "Why not Playwright" -- exactly right: this is now rendered by a REAL
+  // headless Chromium (server-side, via Playwright), calling its native
+  // print-to-PDF pipeline -- the same code path as a real browser's own
+  // "Print -> Save as PDF", just scripted instead of needing a dialog.
+  // Replaced two earlier approaches, both JS/Python reimplementations of
+  // rendering that each had real gaps vs the live editor: WeasyPrint (a
+  // from-scratch CSS engine that disagreed on font metrics/page sizing)
+  // and client-side html2canvas (its own reimplementation of painting,
+  // which didn't understand color-mix() and crashed the whole export).
+  // A real browser understands 100% of the CSS the live editor itself
+  // renders with, because it's the literal same renderer. Bonus: this
+  // produces a real vector/selectable-text PDF, not a rasterized
+  // screenshot-per-page like html2canvas did.
   let styleTag = null;
-  let printStyleTag = null;
-  const insertedImgs = []; // live clones temporarily attached for the shot
   try{
     if(extraCss){
       styleTag = document.createElement("style");
       styleTag.textContent = extraCss;
       document.head.appendChild(styleTag);
+      await new Promise(r => setTimeout(r, 50));
     }
     const size = PAGE_SIZES[state.design.pageSize] || PAGE_SIZES.letter;
-    const pageBoxes = Array.from(document.querySelectorAll(".page-box"));
-    if(!pageBoxes.length) throw new Error("No pages to export");
-    // Overlay photos ("Add Photo") live in a SEPARATE #imglayer sibling of
-    // the page-boxes, positioned by absolute canvas-wide pixel coords, not
-    // as children of any one .page-box -- so a per-page-box screenshot
-    // would otherwise miss them entirely. Work out which page each photo
-    // belongs to and its local offset BEFORE applying the print-size
-    // resize below: the print CSS resizes each .page-box's OUTER height
-    // to the full physical paper size (e.g. 11in = 1056px for letter),
-    // which is TALLER than the on-screen page-box's own height (941px --
-    // the on-screen editor only shows the printABLE content height, with
-    // no separate margin chrome). A photo's stored x/y was measured
-    // against the ON-SCREEN cumulative page heights, so bucketing it
-    // against POST-resize cumulative heights drifts by (page index *
-    // ~115px) -- confirmed via a direct WeasyPrint-era./now html2canvas
-    // test: a photo correctly anchored to "Section 3" landed overlapping
-    // "Section 2" by the time it got placed on a later page, worse the
-    // deeper into the document. Doing this measurement FIRST (while
-    // every page-box is still at its on-screen size) keeps it in the
-    // same coordinate space the stored x/y was computed in.
-    const liveImgLayer = document.getElementById("imglayer");
-    const ranges = pageBoxes.map(pb => ({ top: pb.offsetTop, bottom: pb.offsetTop + pb.offsetHeight }));
-    const floatEls = liveImgLayer ? Array.from(liveImgLayer.children).filter(el => el.classList.contains("float-img")) : [];
-    const placements = floatEls.map(el => {
-      const top = parseFloat(el.style.top) || 0;
-      let pageIdx = ranges.findIndex(r => top >= r.top - 1 && top < r.bottom);
-      if(pageIdx === -1) pageIdx = top < (ranges[0] ? ranges[0].top : 0) ? 0 : ranges.length - 1;
-      if(pageIdx < 0) pageIdx = 0;
-      const imgState = (state.images || []).find(i => i.id === el.dataset.id);
-      let localTop;
-      if(imgState && imgState.anchorId){
-        const anchorEl = document.getElementById("block-" + imgState.anchorId);
-        if(anchorEl){
-          const anchorPageIdx = pageBoxes.findIndex(pb => pb.contains(anchorEl));
-          if(anchorPageIdx !== -1 && anchorPageIdx !== pageIdx){
-            pageIdx = anchorPageIdx;
-            const anchorRect = anchorEl.getBoundingClientRect();
-            const pageRect = pageBoxes[pageIdx].getBoundingClientRect();
-            localTop = (anchorRect.top - pageRect.top) + 20;
-          }
-        }
-      }
-      if(localTop === undefined) localTop = top - ranges[pageIdx].top;
-      return { el, pageIdx, localTop };
-    });
-
-    // Reuse the SAME print CSS (unwrapped from @media print so it applies
-    // unconditionally right now, not just under a real print context) that
-    // already knows everything that's editor-only chrome -- one source of
-    // truth instead of guessing a second partial hide-list here. Applied
-    // AFTER the placement math above so photo positions aren't computed
-    // against the resized (taller) page-box heights.
-    printStyleTag = document.createElement("style");
+    // buildExportHtml() already does all the hard work: clones the real
+    // canvas DOM, buckets every overlay photo onto its correct physical
+    // page (by measured Y against real page-box boundaries) and
+    // reassigns a photo to its anchor section's page if reflow moved
+    // them apart -- unchanged from the WeasyPrint era, still correct.
+    const canvasHtml = buildExportHtml();
+    const cssHref = document.querySelector('link[href*="app.css"]').href;
+    const cssText = await (await fetch(cssHref)).text();
+    // Reuse the exact same print CSS the live on-screen guides and the
+    // native Print button use (updatePagePrintCss) -- one source of
+    // truth for pagination/bleed logic instead of a second copy.
     let printCss = document.getElementById("pagePrintStyle").textContent;
     printCss = printCss.replace(/@media\s+print\s*\{/, "").replace(/\}\s*$/, "");
-    printStyleTag.textContent = printCss;
-    document.head.appendChild(printStyleTag);
-    document.body.classList.add("sim-print-measure");
-    await new Promise(r => setTimeout(r, 50));
-
-    placements.forEach(({ el, pageIdx, localTop }) => {
-      const elClone = el.cloneNode(true);
-      elClone.style.top = localTop + "px";
-      elClone.style.position = "absolute";
-      pageBoxes[pageIdx].appendChild(elClone);
-      insertedImgs.push(elClone);
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
+      <style>${cssText}</style>
+      <style>${printCss}</style>
+      <style>body{margin:0;} .canvas{display:block !important;gap:0 !important;} .page-box{box-shadow:none !important;margin:0 auto !important;}</style>
+      <style>${extraCss || ""}</style>
+      </head><body>${canvasHtml}</body></html>`;
+    const resp = await fetch("/export-pdf-playwright", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ html, base_url: location.href, width_in: size.w, height_in: size.h })
     });
-    await new Promise(r => setTimeout(r, 50));
-
-    const jsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
-    const doc = new jsPDFCtor({ unit: "in", format: [size.w, size.h], orientation: size.w > size.h ? "landscape" : "portrait" });
-    for(let i = 0; i < pageBoxes.length; i++){
-      const canvas = await html2canvas(pageBoxes[i], { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false });
-      const imgData = canvas.toDataURL("image/jpeg", 0.92);
-      if(i > 0) doc.addPage([size.w, size.h]);
-      doc.addImage(imgData, "JPEG", 0, 0, size.w, size.h);
-    }
-    doc.save(outName);
+    if(!resp.ok){ throw new Error(await resp.text()); }
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = outName; a.click();
+    URL.revokeObjectURL(url);
   } catch(err){
     showToast("PDF export failed: " + err.message, true);
   } finally {
-    insertedImgs.forEach(elm => elm.remove());
-    document.body.classList.remove("sim-print-measure");
     if(styleTag) styleTag.remove();
-    if(printStyleTag) printStyleTag.remove();
     btn.textContent = origLabel; btn.disabled = false;
   }
 }
