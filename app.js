@@ -4259,7 +4259,15 @@ function renderGuideStep(){
       // block (resizable, its own caption/alignment) is still available
       // via the standalone "+ Add a Chart section" button below when
       // someone actually wants that distinct full-column treatment.
-      const photoCount = (state.images || []).filter(img => img.mode === "inline" && img.anchorId === blk.id).length;
+      const sectionPhotos = (state.images || []).filter(img => img.mode === "inline" && img.anchorId === blk.id);
+      const photoThumbsHtml = sectionPhotos.length ? `
+        <div class="guide-photo-thumbs">
+          ${sectionPhotos.map(img => `
+            <div class="guide-photo-thumb">
+              <img src="${img.src}">
+              <button class="guide-photo-thumb-rm" data-sec-photo-rm="${img.id}" title="Remove photo">✕</button>
+            </div>`).join("")}
+        </div>` : "";
       return `
       <div class="guide-section-row">
         <div class="guide-info-label-row">
@@ -4272,10 +4280,11 @@ function renderGuideStep(){
         </div>
         <div class="guide-input guide-input-body body-text" contenteditable="true" data-sec-body="${idx}" data-placeholder="Start typing here">${blk.body || ""}</div>
         <div class="guide-format-hint">Select text to bold/italic/underline it — a formatting toolbar pops up above your selection.</div>
+        ${photoThumbsHtml}
         <div class="guide-section-media-row">
           <button class="guide-media-btn" data-sec-bullets="${idx}" type="button" title="Toggle bullet list">• Bullets</button>
           <button class="guide-media-btn" data-sec-numbers="${idx}" type="button" title="Toggle numbered list">1. Numbers</button>
-          <button class="guide-media-btn" data-sec-photo="${idx}" type="button">📷 ${photoCount ? `Photo added (${photoCount})` : "Add photo"}</button>
+          <button class="guide-media-btn" data-sec-photo="${idx}" type="button">📷 ${sectionPhotos.length ? `Add another photo` : "Add photo"}</button>
         </div>
       </div>`;
     }).join("");
@@ -4483,6 +4492,15 @@ function renderGuideStep(){
       document.execCommand("insertHTML", false, safe);
       inp.dispatchEvent(new Event("input", {bubbles:true}));
     });
+  });
+  box.querySelectorAll('[data-sec-photo-rm]').forEach(btn => {
+    btn.onclick = () => {
+      const imgId = btn.dataset.secPhotoRm;
+      state.images = (state.images || []).filter(img => img.id !== imgId);
+      markDirty();
+      render();
+      renderGuideStep();
+    };
   });
   const addSectionBtn = document.getElementById("guideAddSection");
   if(addSectionBtn) addSectionBtn.onclick = () => {
