@@ -1486,6 +1486,19 @@ function updatePagePrintCss(){
    touching).
    ========================================================= */
 function render(){
+  // Clicking a button (align controls especially, since EVERY click calls
+  // this function to rebuild the whole canvas) gives that button real
+  // keyboard focus in a real browser click (CDP-synthesized clicks don't
+  // reproduce this, which is why this bug never showed up in automated
+  // testing here) — then the full DOM rebuild below destroys that now-
+  // focused element. When the currently-focused element is removed from
+  // the document, focus reverts to <body>, and some browsers treat that
+  // as "scroll to the origin of the page" — exactly the reported "entire
+  // page jumps to the top" on every align click. Explicitly saving and
+  // restoring the scroll position makes render() safe to call from ANY
+  // click handler regardless of what it does to focus, not just a patch
+  // for align specifically.
+  const savedScrollX = window.scrollX, savedScrollY = window.scrollY;
   const c = state.content;
   const canvas = document.getElementById("canvas"); // pages ROOT now, not a single page
   const isCover = state.design.heroMode === "cover";
@@ -1803,6 +1816,16 @@ function render(){
   applyDesign();
   wireContentEvents();
   renderImages();
+  // Restore scroll position synchronously (see the comment at the top of
+  // this function) — a focus-loss-triggered scroll reset from the DOM
+  // rebuild above gets immediately corrected here, in the same tick.
+  // Deliberately NOT also deferring a check to the next animation frame:
+  // render() fires on every keystroke (via the [data-bind] input listener
+  // below), so a deferred restore could fight a legitimate scroll the user
+  // makes in between — only the synchronous case actually needs covering.
+  if(window.scrollX !== savedScrollX || window.scrollY !== savedScrollY){
+    window.scrollTo(savedScrollX, savedScrollY);
+  }
 }
 
 function wireContentEvents(){
