@@ -151,6 +151,29 @@ let collapsedBlocks = new Set();
 let collapsedGroups = new Set();
 let seenGroups = new Set();
 
+// Relative-luminance / contrast-ratio math (WCAG formula) — used to keep
+// the hero title/byline readable against whatever heroBg color gets
+// picked, since a plain hex-vs-hex comparison ("is it literally white on
+// white") misses the much more common real case: a LIGHT color (e.g.
+// pastel pink) paired with white text, which is technically two different
+// colors but still unreadably low-contrast — exactly the bug reported
+// ("no title... none that I can see") when heroBg was light and titleColor
+// had stayed at its white default from an earlier, darker background.
+function relLuminance(hex){
+  const c = (hex || "#000000").replace("#", "");
+  const r = parseInt(c.substr(0,2),16)/255, g = parseInt(c.substr(2,2),16)/255, b = parseInt(c.substr(4,2),16)/255;
+  const lin = v => (isNaN(v) ? 0 : (v <= 0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4)));
+  return 0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b);
+}
+function contrastRatio(hexA, hexB){
+  const l1 = relLuminance(hexA), l2 = relLuminance(hexB);
+  const lighter = Math.max(l1,l2), darker = Math.min(l1,l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function contrastingTextColor(bgHex){
+  return relLuminance(bgHex) > 0.45 ? "#1c1c22" : "#ffffff";
+}
+
 function ensureDefaults(){
   // backfill fields for states saved before new features existed
   const d = state.design;
@@ -164,6 +187,18 @@ function ensureDefaults(){
   if(!state.images) state.images = [];
   if(!state.content.blocks) state.content.blocks = [];
   if(!state.content.coverPhotos) state.content.coverPhotos = [];
+  // Retroactive contrast fix for patterns saved before this check existed
+  // (or whose heroBg was changed through a path that predates the
+  // auto-flip on the color picker below) — below a 3:1 ratio the text is
+  // effectively invisible at a glance, which is exactly the reported bug.
+  // Covers both the title AND the byline/name color — same background,
+  // same failure mode, no reason to fix one and not the other.
+  if(d.titleColor && d.heroBg && contrastRatio(d.heroBg, d.titleColor) < 3){
+    d.titleColor = contrastingTextColor(d.heroBg);
+  }
+  if(d.heroText && d.heroBg && contrastRatio(d.heroBg, d.heroText) < 3){
+    d.heroText = contrastingTextColor(d.heroBg);
+  }
   // migrate from the old static-grid cover photos to draggable overlay images
   if(state.content.coverPhotos.length){
     state.content.coverPhotos.forEach((gi, i) => {
@@ -774,8 +809,26 @@ function wireSidebar(){
     setSeg("g-sectionStyle", d.sectionStyle, v => { upd("sectionStyle", v); reflowPageBreaks(); }, true);
 
     mountColor(el("mount-heroTitleColor"), d.titleColor, v => upd("titleColor", v));
-    mountColor(el("mount-heroBg"), d.heroBg, v => upd("heroBg", v));
-    mountColor(el("mount-heroText"), d.heroText, v => upd("heroText", v));
+    mountColor(el("mount-heroBg"), d.heroBg, v => {
+      upd("heroBg", v);
+      // Only auto-flip a text color if the NEW background would make it
+      // hard to read — preserves a manual choice that's already fine, only
+      // rescues the case that was actually reported (a held-over text
+      // color that no longer has enough contrast once the background
+      // changes). Checks both title AND byline, same failure mode for both.
+      let changed = false;
+      if(contrastRatio(v, d.titleColor) < 3){ d.titleColor = contrastingTextColor(v); changed = true; }
+      if(contrastRatio(v, d.heroText) < 3){ d.heroText = contrastingTextColor(v); changed = true; }
+      if(changed){ applyDesign(); renderSidebar(); }
+    });
+    mountColor(el("mount-heroText"), d.heroText, v => {
+      upd("heroText", v);
+      if(contrastRatio(d.heroBg, v) < 3){
+        d.heroText = contrastingTextColor(d.heroBg);
+        applyDesign();
+        renderSidebar();
+      }
+    });
     mountColor(el("mount-infoCardBg"), d.infoCardBg, v => upd("infoCardBg", v));
     mountColor(el("mount-sectionBg"), d.sectionBg, v => upd("sectionBg", v));
     mountColor(el("mount-accentColor"), d.accentColor, v => upd("accentColor", v));
