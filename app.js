@@ -520,6 +520,26 @@ function switchTab(tab){
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   renderSidebar();
 }
+// "When I click onto content like a pattern section, the edit bar
+// should auto move you to the content header edit menu, and the font
+// options should be there" -- clicking into any section/text block's
+// heading or body now switches the sidebar to the Content tab (if not
+// already there) and shows that block's text-style controls (size,
+// font, color, align, bullets/numbers) right in the sidebar, instead of
+// requiring a separate click on the floating "Edit" button/popover.
+let focusedContentBlockIdx = null;
+document.addEventListener("focusin", (e) => {
+  const el = e.target.closest(".body-text, .block-heading");
+  if(!el) return;
+  const bind = el.getAttribute("data-bind") || "";
+  const m = bind.match(/^content\.blocks\.(\d+)\./);
+  if(!m) return;
+  const idx = +m[1];
+  if(focusedContentBlockIdx === idx && currentTab === "content") return; // already showing it
+  focusedContentBlockIdx = idx;
+  if(currentTab !== "content") switchTab("content");
+  else renderSidebar();
+});
 
 function renderSidebar(){
   const sb = document.getElementById("sidebar");
@@ -817,9 +837,41 @@ function renderStyleTab(){
    CONTENT TAB
    ========================================================= */
 function renderContentTab(){
+  const focusedBlk = focusedContentBlockIdx !== null ? state.content.blocks[focusedContentBlockIdx] : null;
+  const textStyleHtml = (focusedBlk && (focusedBlk.type === "section" || focusedBlk.type === "text")) ? `
+  <div class="group no-collapse" id="contentTextStyleGroup">
+    <div class="group-label">Text style — ${escapeHtml(focusedBlk.heading || "this block")}</div>
+    <div class="field">
+      <label>Size</label>
+      <div class="field-row"><input type="range" id="ctsSize" min="12" max="30" step="1" value="${focusedBlk.styleFontSize || state.design.bodySize || 15}"><span class="valtag" id="ctsSizeVal">${focusedBlk.styleFontSize || state.design.bodySize || 15}px</span></div>
+    </div>
+    <div class="field">
+      <label>Font</label>
+      <select class="pe-select" id="ctsFont"><option value="">(page default)</option>${FONT_OPTIONS.map(f => `<option value="${f.value}" ${focusedBlk.styleFontFamily===f.value?"selected":""}>${f.label}</option>`).join("")}</select>
+    </div>
+    <div class="field">
+      <label>Color</label>
+      <div id="ctsColorMount"></div>
+    </div>
+    <div class="field">
+      <label>Align</label>
+      <div class="segmented" id="g-ctsAlign">
+        <button data-v="left">Left</button><button data-v="center">Center</button><button data-v="right">Right</button>
+      </div>
+    </div>
+    <div class="field">
+      <label>List</label>
+      <div class="btn-row">
+        <button class="btn" id="ctsBullets" type="button">• Bullets</button>
+        <button class="btn" id="ctsNumbers" type="button">1. Numbers</button>
+      </div>
+    </div>
+    <button class="btn block" id="ctsReset" type="button" style="margin-top:2px;">Reset to default</button>
+  </div>` : "";
   return `
   <p class="panel-title">Step 2</p>
   <p class="panel-sub">Edit text directly on the page — click any word to type. Use these controls to add/reorder blocks.</p>
+  ${textStyleHtml}
 
   <div class="group no-collapse">
     <div class="group-label">Info boxes (sizing, gauge, needles…)</div>
@@ -1030,6 +1082,40 @@ function wireSidebar(){
   }
 
   if(currentTab === "content"){
+    const focusedBlk = focusedContentBlockIdx !== null ? state.content.blocks[focusedContentBlockIdx] : null;
+    if(focusedBlk && (focusedBlk.type === "section" || focusedBlk.type === "text") && el("contentTextStyleGroup")){
+      setSeg("g-ctsAlign", focusedBlk.styleAlign || "", v => {
+        focusedBlk.styleAlign = v;
+        render(); markDirty();
+      });
+      const sizeSlider = el("ctsSize");
+      const sizeVal = el("ctsSizeVal");
+      sizeSlider.oninput = () => {
+        focusedBlk.styleFontSize = +sizeSlider.value;
+        sizeVal.textContent = sizeSlider.value + "px";
+        render(); markDirty();
+      };
+      el("ctsFont").onchange = (e) => {
+        focusedBlk.styleFontFamily = e.target.value || undefined;
+        render(); markDirty();
+      };
+      mountColor(el("ctsColorMount"), focusedBlk.styleColor || "#1c1c22", v => {
+        focusedBlk.styleColor = v;
+        render(); markDirty();
+      });
+      el("ctsBullets").onclick = () => {
+        toggleListPrefix(focusedBlk, false);
+        render(); markDirty(); reflowPageBreaks();
+      };
+      el("ctsNumbers").onclick = () => {
+        toggleListPrefix(focusedBlk, true);
+        render(); markDirty(); reflowPageBreaks();
+      };
+      el("ctsReset").onclick = () => {
+        delete focusedBlk.styleFontSize; delete focusedBlk.styleFontFamily; delete focusedBlk.styleColor; delete focusedBlk.styleAlign;
+        render(); markDirty(); renderSidebar();
+      };
+    }
     el("btnAddInfo").onclick = () => { state.content.info.push({label:"New Field", value:"…"}); render(); markDirty(); };
     el("btnAddText").onclick = () => { addBlock("text"); };
     el("btnAddSection").onclick = (e) => { openSectionTypePopover(e.currentTarget); };
