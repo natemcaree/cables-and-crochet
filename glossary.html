@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stitch Glossary — Cables and Crochet</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --accent:#5a5aff; }
+  *{box-sizing:border-box;}
+  body{margin:0; font-family:'Inter',sans-serif; background:#faf8f5; color:#1c1c22;}
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between; padding:14px 26px;
+    background:#1c1c22; color:#fff; position:sticky; top:0; z-index:20;
+  }
+  .brand{font-weight:800; font-size:17px; display:flex; align-items:center; gap:8px;}
+  .topbar a{color:#cfcfe6; text-decoration:none; font-size:13.5px; font-weight:600; padding:8px 14px; border-radius:8px;}
+  .topbar a:hover{background:#2b2b36; color:#fff;}
+  .topbar a.back{background:var(--accent); color:#fff;}
+  .topbar a.back:hover{background:#4747e0;}
+
+  .hero{padding:48px 26px 28px; text-align:center;}
+  .hero h1{font-family:'Playfair Display',serif; font-size:38px; margin:0 0 8px;}
+  .hero p{color:#666; font-size:15px; margin:0 auto; max-width:560px;}
+
+  .controls{
+    max-width:720px; margin:0 auto 10px; padding:0 20px; display:flex; flex-direction:column; gap:12px;
+  }
+  .search-box{
+    display:flex; align-items:center; gap:10px; background:#fff; border:1.5px solid #e3e3e8; border-radius:14px;
+    padding:12px 16px; box-shadow:0 2px 10px rgba(0,0,0,.04);
+  }
+  .search-box input{
+    border:none; outline:none; font-size:15px; flex:1; font-family:inherit; background:transparent;
+  }
+  .craft-filter{display:flex; gap:8px; justify-content:center;}
+  .craft-filter button{
+    padding:8px 18px; border:1.5px solid #e3e3e8; background:#fff; border-radius:999px; font-weight:700;
+    font-size:13px; cursor:pointer; color:#555;
+  }
+  .craft-filter button.active{background:var(--accent); border-color:var(--accent); color:#fff;}
+  .craft-filter button:hover:not(.active){border-color:var(--accent); color:var(--accent);}
+
+  .cat-nav{
+    max-width:900px; margin:18px auto 0; padding:0 20px; display:flex; flex-wrap:wrap; gap:6px; justify-content:center;
+  }
+  .cat-nav a{
+    font-size:12px; font-weight:700; color:#666; background:#fff; border:1px solid #e3e3e8; border-radius:999px;
+    padding:5px 12px; text-decoration:none;
+  }
+  .cat-nav a:hover{border-color:var(--accent); color:var(--accent);}
+
+  .content{max-width:900px; margin:0 auto; padding:24px 20px 80px;}
+  .category{margin-bottom:34px;}
+  .category-title{
+    font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#888;
+    margin:0 0 12px; padding-bottom:6px; border-bottom:2px solid #eee;
+  }
+  .stitch-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:12px;}
+  .stitch-card{
+    background:#fff; border:1.5px solid #e3e3e8; border-radius:12px; padding:14px 16px;
+    transition:border-color .12s, transform .12s;
+  }
+  .stitch-card:hover{border-color:var(--accent); transform:translateY(-1px);}
+  .stitch-card.hidden{display:none;}
+  .stitch-head{display:flex; align-items:baseline; gap:8px; margin-bottom:5px; flex-wrap:wrap;}
+  .stitch-name{font-weight:800; font-size:14.5px;}
+  .stitch-abbr{
+    font-family:'Courier New',monospace; font-size:11px; font-weight:700; background:#f0f0ff; color:#4747e0;
+    padding:1px 7px; border-radius:5px;
+  }
+  .stitch-craft-tag{
+    font-size:10px; font-weight:800; text-transform:uppercase; padding:1px 6px; border-radius:5px; margin-left:auto;
+  }
+  .stitch-craft-tag.knit{background:#eaf1f8; color:#2a5a8a;}
+  .stitch-craft-tag.crochet{background:#fbeff2; color:#a13a5a;}
+  .stitch-desc{font-size:12.8px; color:#555; line-height:1.5; margin:0;}
+  .empty-state{text-align:center; color:#999; padding:60px 20px; font-size:14px;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a class="brand" href="home.html" style="text-decoration:none; color:inherit;">📖 Stitch Glossary</a>
+  <a class="back" href="index.html">← Back to Pattern Studio</a>
+</div>
+
+<div class="hero">
+  <h1>Stitch Glossary</h1>
+  <p>A quick reference for common knitting and crochet stitches, abbreviations, and techniques — search or filter by craft below.</p>
+</div>
+
+<div class="controls">
+  <div class="search-box">
+    🔍 <input type="text" id="searchInput" placeholder="Search a stitch name or abbreviation…">
+  </div>
+  <div class="craft-filter" id="craftFilter">
+    <button class="active" data-craft="all">All</button>
+    <button data-craft="knit">🧶 Knitting</button>
+    <button data-craft="crochet">🪝 Crochet</button>
+  </div>
+</div>
+
+<div class="cat-nav" id="catNav"></div>
+
+<div class="content" id="content"></div>
+
+<script>
+const GLOSSARY = [
+  // ---- Knitting: Basics ----
+  {craft:"knit", cat:"Basics", name:"Knit stitch", abbr:"k", desc:"The foundational stitch — insert the right needle into the front of the next stitch, wrap yarn, pull through. Creates a smooth 'V' on the right side."},
+  {craft:"knit", cat:"Basics", name:"Purl stitch", abbr:"p", desc:"The reverse of knit — insert the needle from back to front, wrap, pull through. Creates a bumpy horizontal ridge on the right side."},
+  {craft:"knit", cat:"Basics", name:"Cast on", abbr:"CO", desc:"Creates the first row of live stitches on the needle to begin a piece. Many methods exist (long-tail, cable, knitted-on)."},
+  {craft:"knit", cat:"Basics", name:"Bind off", abbr:"BO", desc:"Also called casting off — secures live stitches so they won't unravel, finishing an edge."},
+  {craft:"knit", cat:"Basics", name:"Garter stitch", abbr:"", desc:"Knit every row (flat) — produces a bumpy, reversible fabric that lies flat without curling."},
+  {craft:"knit", cat:"Basics", name:"Stockinette stitch", abbr:"St st", desc:"Knit on the right side, purl on the wrong side — the smooth 'V' fabric most sweaters use. Curls at the edges unless bordered."},
+  {craft:"knit", cat:"Basics", name:"Rib stitch", abbr:"k1,p1 rib / k2,p2 rib", desc:"Alternating knits and purls in the same column every row, creating stretchy vertical ridges — used for cuffs, hems, collars."},
+  {craft:"knit", cat:"Basics", name:"Seed stitch", abbr:"", desc:"Alternating k1/p1 that offsets every row, so you knit into purls and purl into knits — a bumpy, textured, reversible fabric."},
+  // ---- Knitting: Increases & Decreases ----
+  {craft:"knit", cat:"Increases & Decreases", name:"Knit 2 together", abbr:"k2tog", desc:"A right-leaning decrease — knit two stitches as one."},
+  {craft:"knit", cat:"Increases & Decreases", name:"Slip slip knit", abbr:"ssk", desc:"A left-leaning decrease — slip two stitches knitwise one at a time, then knit them together through the back loop."},
+  {craft:"knit", cat:"Increases & Decreases", name:"Slip, knit, pass", abbr:"skp", desc:"Slip one knitwise, knit the next, then pass the slipped stitch over — another left-leaning decrease, similar look to ssk."},
+  {craft:"knit", cat:"Increases & Decreases", name:"Yarn over", abbr:"yo", desc:"Wrap the yarn over the needle before the next stitch, creating a new stitch and an eyelet hole — used for increases and lace."},
+  {craft:"knit", cat:"Increases & Decreases", name:"Make 1", abbr:"m1", desc:"An invisible increase — lift the horizontal strand between two stitches onto the needle and knit into the back of it to avoid a hole."},
+  {craft:"knit", cat:"Increases & Decreases", name:"Knit front and back", abbr:"kfb", desc:"An increase — knit into the stitch normally, then knit again into the back loop of the same stitch before sliding it off."},
+  {craft:"knit", cat:"Increases & Decreases", name:"Purl 2 together", abbr:"p2tog", desc:"A decrease worked on the purl side — purl two stitches as one."},
+  // ---- Knitting: Cables & Texture ----
+  {craft:"knit", cat:"Cables & Texture", name:"Cable 4 front", abbr:"C4F", desc:"Slip 2 stitches to a cable needle, hold in FRONT of work, knit 2 from the left needle, then knit the 2 from the cable needle — leans left."},
+  {craft:"knit", cat:"Cables & Texture", name:"Cable 4 back", abbr:"C4B", desc:"Slip 2 stitches to a cable needle, hold in BACK of work, knit 2 from the left needle, then knit the 2 from the cable needle — leans right."},
+  {craft:"knit", cat:"Cables & Texture", name:"Through back loop", abbr:"tbl", desc:"Work the stitch by inserting the needle into the back loop instead of the front — twists the stitch for a firmer texture."},
+  {craft:"knit", cat:"Cables & Texture", name:"Wrap and turn", abbr:"w&t", desc:"Used in short-row shaping — wrap the working yarn around the next stitch before turning the work, to avoid a hole."},
+  // ---- Knitting: Finishing & Mechanics ----
+  {craft:"knit", cat:"Finishing & Mechanics", name:"Right side", abbr:"RS", desc:"The side of the fabric meant to be the 'public' outward-facing side once finished."},
+  {craft:"knit", cat:"Finishing & Mechanics", name:"Wrong side", abbr:"WS", desc:"The inside/reverse of the fabric, usually facing the body when worn."},
+  {craft:"knit", cat:"Finishing & Mechanics", name:"Place marker", abbr:"pm", desc:"Slip a stitch marker onto the needle to flag a spot — section boundaries, repeat points, pattern changes."},
+  {craft:"knit", cat:"Finishing & Mechanics", name:"Slip marker", abbr:"sm", desc:"Move a previously placed stitch marker from the left needle to the right needle without working it."},
+  {craft:"knit", cat:"Finishing & Mechanics", name:"Kitchener stitch", abbr:"", desc:"A grafting technique that joins two sets of live stitches invisibly with a tapestry needle — classic for sock toes."},
+  {craft:"knit", cat:"Finishing & Mechanics", name:"Block", abbr:"", desc:"Wet or steam the finished piece and pin it to shape/measurements while drying — evens out stitches and sets the fabric."},
+
+  // ---- Crochet: Basics ----
+  {craft:"crochet", cat:"Basics", name:"Chain", abbr:"ch", desc:"Yarn over and pull through the loop on the hook — the foundation row most crochet starts from."},
+  {craft:"crochet", cat:"Basics", name:"Slip stitch", abbr:"sl st", desc:"Insert hook, yarn over, pull through both the stitch and the loop on the hook in one motion — used to join rounds or move without adding height."},
+  {craft:"crochet", cat:"Basics", name:"Single crochet", abbr:"sc", desc:"Insert hook, yarn over, pull up a loop (2 on hook), yarn over, pull through both loops — the shortest, densest basic stitch."},
+  {craft:"crochet", cat:"Basics", name:"Half double crochet", abbr:"hdc", desc:"Yarn over, insert hook, pull up a loop (3 on hook), yarn over, pull through all 3 loops at once."},
+  {craft:"crochet", cat:"Basics", name:"Double crochet", abbr:"dc", desc:"Yarn over, insert hook, pull up a loop (3 on hook), yarn over and pull through 2, yarn over and pull through the last 2."},
+  {craft:"crochet", cat:"Basics", name:"Treble (triple) crochet", abbr:"tr", desc:"Yarn over twice before inserting the hook, then pull through two loops at a time three times — taller than double crochet."},
+  {craft:"crochet", cat:"Basics", name:"Magic circle", abbr:"MC", desc:"An adjustable loop start for working in the round that can be cinched tight afterward, leaving no hole at the center."},
+  {craft:"crochet", cat:"Basics", name:"Fasten off", abbr:"FO", desc:"Cut the yarn after the last stitch and pull the tail through the final loop to secure it."},
+  // ---- Crochet: Shaping ----
+  {craft:"crochet", cat:"Shaping", name:"Increase", abbr:"inc", desc:"Work two (or more) stitches into the same stitch to add width."},
+  {craft:"crochet", cat:"Shaping", name:"Decrease", abbr:"dec", desc:"Work two or more stitches together as one to reduce width — method varies by stitch type (e.g. sc2tog)."},
+  {craft:"crochet", cat:"Shaping", name:"Single crochet 2 together", abbr:"sc2tog", desc:"Pull up a loop in each of the next two stitches (3 loops on hook), yarn over and pull through all three — an invisible decrease."},
+  {craft:"crochet", cat:"Shaping", name:"Skip", abbr:"sk", desc:"Pass over the next stitch without working into it, as directed."},
+  // ---- Crochet: Texture & Special Stitches ----
+  {craft:"crochet", cat:"Texture & Special Stitches", name:"Back loop only", abbr:"BLO", desc:"Work only into the back loop of the stitch instead of both loops — leaves a visible horizontal ridge and adds stretch."},
+  {craft:"crochet", cat:"Texture & Special Stitches", name:"Front loop only", abbr:"FLO", desc:"Work only into the front loop of the stitch — the opposite ridge/texture effect from BLO."},
+  {craft:"crochet", cat:"Texture & Special Stitches", name:"Front post double crochet", abbr:"FPdc", desc:"Work a double crochet around the post of the stitch below (from the front) instead of into the top loops — creates raised ribbing/cables."},
+  {craft:"crochet", cat:"Texture & Special Stitches", name:"Back post double crochet", abbr:"BPdc", desc:"Same as FPdc but worked from behind the post — pushes the stitch to recede instead of pop forward, used together for cable/rib texture."},
+  {craft:"crochet", cat:"Texture & Special Stitches", name:"Popcorn stitch", abbr:"pc", desc:"Work several (often 5) double crochets into one stitch, then fold and close the group at the top to create a raised bobble/bump."},
+  {craft:"crochet", cat:"Texture & Special Stitches", name:"Bobble stitch", abbr:"bo", desc:"Several incomplete stitches worked into the same spot and closed together at the top to form a raised bump, similar to popcorn."},
+  // ---- Crochet: Finishing & Mechanics ----
+  {craft:"crochet", cat:"Finishing & Mechanics", name:"Right side", abbr:"RS", desc:"The side of the fabric meant to be the 'public' outward-facing side once finished."},
+  {craft:"crochet", cat:"Finishing & Mechanics", name:"Wrong side", abbr:"WS", desc:"The inside/reverse of the fabric, usually facing the body when worn."},
+  {craft:"crochet", cat:"Finishing & Mechanics", name:"Space(s)", abbr:"sp(s)", desc:"A gap left between stitches in the previous row/round, often worked into rather than into a specific stitch."},
+  {craft:"crochet", cat:"Finishing & Mechanics", name:"Repeat", abbr:"rep", desc:"Work the indicated stitch sequence again, as many times as stated."},
+  {craft:"crochet", cat:"Finishing & Mechanics", name:"Round(s)", abbr:"rnd(s)", desc:"A full pass worked in a continuous spiral or joined circle rather than back-and-forth rows — common for amigurumi and hats worked from the crown."},
+];
+
+function render(){
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  const craftFilter = document.querySelector(".craft-filter button.active").dataset.craft;
+  const filtered = GLOSSARY.filter(s => {
+    if(craftFilter !== "all" && s.craft !== craftFilter) return false;
+    if(!q) return true;
+    return s.name.toLowerCase().includes(q) || (s.abbr||"").toLowerCase().includes(q);
+  });
+
+  const cats = [...new Set(filtered.map(s => s.craft + "::" + s.cat))];
+  const content = document.getElementById("content");
+  const catNav = document.getElementById("catNav");
+
+  if(filtered.length === 0){
+    content.innerHTML = `<div class="empty-state">No stitches match "${q}". Try a different search term.</div>`;
+    catNav.innerHTML = "";
+    return;
+  }
+
+  catNav.innerHTML = cats.map(c => {
+    const [craft, cat] = c.split("::");
+    const id = c.replace(/[^a-z0-9]/gi, "-");
+    return `<a href="#${id}">${craft === "knit" ? "🧶" : "🪝"} ${cat}</a>`;
+  }).join("");
+
+  content.innerHTML = cats.map(c => {
+    const [craft, cat] = c.split("::");
+    const id = c.replace(/[^a-z0-9]/gi, "-");
+    const items = filtered.filter(s => s.craft === craft && s.cat === cat);
+    return `
+    <div class="category" id="${id}">
+      <div class="category-title">${craft === "knit" ? "🧶 Knitting" : "🪝 Crochet"} — ${cat}</div>
+      <div class="stitch-grid">
+        ${items.map(s => `
+        <div class="stitch-card">
+          <div class="stitch-head">
+            <span class="stitch-name">${s.name}</span>
+            ${s.abbr ? `<span class="stitch-abbr">${s.abbr}</span>` : ""}
+            <span class="stitch-craft-tag ${s.craft}">${s.craft}</span>
+          </div>
+          <p class="stitch-desc">${s.desc}</p>
+        </div>`).join("")}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+document.getElementById("searchInput").addEventListener("input", render);
+document.querySelectorAll(".craft-filter button").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll(".craft-filter button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    render();
+  };
+});
+render();
+</script>
+</body>
+</html>

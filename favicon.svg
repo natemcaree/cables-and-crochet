@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="yarnGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff6fa5"/>
+      <stop offset="100%" stop-color="#ff4f9a"/>
+    </linearGradient>
+  </defs>
+
+  <!-- crossed knitting needles behind the ball -->
+  <g stroke="#7dd3fc" stroke-width="3" stroke-linecap="round">
+    <line x1="6" y1="50" x2="50" y2="8"/>
+    <line x1="14" y1="50" x2="58" y2="8"/>
+  </g>
+  <circle cx="6" cy="50" r="2.6" fill="#7dd3fc"/>
+  <circle cx="14" cy="50" r="2.6" fill="#7dd3fc"/>
+
+  <!-- yarn ball -->
+  <circle cx="32" cy="34" r="22" fill="url(#yarnGrad)"/>
+
+  <!-- wound-yarn swirl strands -->
+  <g fill="none" stroke="#ffe3f0" stroke-width="2" stroke-linecap="round" opacity="0.9">
+    <path d="M14 26c10-10 26-10 36 0"/>
+    <path d="M11 36c12-12 30-12 42 0"/>
+    <path d="M13 45c11 9 27 9 38 0"/>
+    <path d="M20 16c7 14 7 28 0 40"/>
+    <path d="M44 16c-7 14-7 28 0 40"/>
+  </g>
+
+  <!-- loose yarn tail -->
+  <path d="M48 46c6 2 9 7 8 13" fill="none" stroke="url(#yarnGrad)" stroke-width="3" stroke-linecap="round"/>
+</svg>

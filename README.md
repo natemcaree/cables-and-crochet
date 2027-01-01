@@ -1,4 +1,4 @@
-# Pattern Studio
+# Cables and Crochet
 
 A local, Squarespace/Canva-style WYSIWYG web app for designing knitting/crochet
 pattern pages — hero banner, info boxes / full Overview page, content
@@ -67,13 +67,13 @@ visitors keep the stale cached file indefinitely.
    mkdir -p ~/.config/systemd/user
    cat > ~/.config/systemd/user/patternstudio.service << 'EOF'
    [Unit]
-   Description=Pattern Studio
+   Description=Cables and Crochet
    After=network.target
 
    [Service]
-   WorkingDirectory=/opt/PatternMaker
+   WorkingDirectory=/opt/CablesAndCrochet
    Environment=PORT=8765
-   ExecStart=/opt/PatternMaker/.venv/bin/python3 server.py
+   ExecStart=/opt/CablesAndCrochet/.venv/bin/python3 server.py
    Restart=always
 
    [Install]
@@ -127,7 +127,7 @@ granted to the CI-controlled deploy account at all.
    - `DEPLOY_HOST` — the server's IP or domain
    - `DEPLOY_USER` — the deploy user (e.g. `deployuser`, not `root`)
    - `DEPLOY_SSH_KEY` — the **private** key contents (`deploy_key`, not `.pub`)
-   - `DEPLOY_PATH` — the repo's path on the server, e.g. `/opt/PatternMaker`
+   - `DEPLOY_PATH` — the repo's path on the server, e.g. `/opt/CablesAndCrochet`
    - `DEPLOY_PORT` — optional, only if SSH isn't on port 22
 
 Once those 5 secrets exist, every push to `main` auto-deploys.

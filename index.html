@@ -3,23 +3,41 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Pattern Studio — Local Pattern Page Builder</title>
+<!-- Import map: background-removal.mjs (vendored @imgly/background-removal)
+     dynamically imports the bare specifiers "onnxruntime-web" and
+     "onnxruntime-web/webgpu" — fine under a bundler, but a raw browser
+     import() can't resolve bare specifiers without this map. Must come
+     before any module script/import() runs, so it's first in <head>. -->
+<script type="importmap">
+{
+  "imports": {
+    "onnxruntime-web": "/ort.min.mjs?v=20261231c",
+    "onnxruntime-web/webgpu": "/ort.webgpu.min.mjs?v=20261231c"
+  }
+}
+</script>
+<title>Cables and Crochet — Local Pattern Page Builder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261233h">
+<link rel="alternate icon" href="favicon.svg?v=20261233h">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@400;600;700&family=Merriweather:wght@300;400;700&family=Lato:wght@300;400;700&family=Montserrat:wght@400;600;800&family=Caveat:wght@600;700&family=Pacifico&family=Quicksand:wght@400;600;700&family=Oswald:wght@400;600&family=EB+Garamond:wght@400;600&family=Courier+Prime&family=Cormorant+Garamond:wght@500;700&family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=20261233h">
+<link rel="stylesheet" href="app.css?v=20270101l">
 </head>
 <body>
 
 <div class="topbar">
-  <div class="brand">🧶 Pattern Studio</div>
+  <a class="brand" href="home.html" style="text-decoration:none; color:inherit;">🧶 Cables and Crochet</a>
   <nav class="tabs" id="tabs">
-    <button data-tab="style" class="tab-btn active">1 · Style</button>
-    <button data-tab="content" class="tab-btn">2 · Content</button>
-    <button data-tab="images" class="tab-btn">3 · Images</button>
-    <button data-tab="export" class="tab-btn">4 · Export</button>
+    <button data-tab="style" class="tab-btn active">🎨 Style</button>
+    <button data-tab="content" class="tab-btn">📝 Content</button>
+    <button data-tab="images" class="tab-btn">🖼️ Images</button>
+    <button data-tab="export" class="tab-btn">📤 Export</button>
   </nav>
   <div class="actions">
-    <button class="btn primary" id="btnGuideMe">✨ Guide Me</button>
+    <a class="btn icon-btn" href="glossary.html" title="Stitch Glossary" style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center;">📖</a>
+    <button class="btn icon-btn" id="undoBtn" title="Undo (Ctrl+Z)">↶</button>
+    <button class="btn icon-btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)">↷</button>
+    <button class="btn primary" id="btnGuideMe"><span class="pzz-sparkle">✨</span> Guide Me</button>
     <select id="sampleSelect">
       <option value="">Load sample…</option>
       <option value="twisted">Ridgeline Cable Beanie</option>
@@ -44,16 +62,42 @@
   </main>
 </div>
 
+<button id="floatingAddPhotoBtn" class="floating-add-photo" type="button" title="Add to the page you're viewing">
+  <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="12" y1="4" x2="12" y2="20"></line>
+    <line x1="4" y1="12" x2="20" y2="12"></line>
+  </svg>
+</button>
+<div id="floatingAddMenu" class="floating-add-menu" hidden>
+  <button type="button" data-add="photo"><span class="fam-ic">🖼️</span> Photo</button>
+  <button type="button" data-add="sticker"><span class="fam-ic">🧶</span> Sticker</button>
+  <div class="floating-add-menu-sep"></div>
+  <button type="button" data-add="text"><span class="fam-ic">📝</span> Text block</button>
+  <button type="button" data-add="section"><span class="fam-ic">📄</span> Pattern section</button>
+  <button type="button" data-add="gallery"><span class="fam-ic">🖼️</span> Photo gallery box</button>
+  <button type="button" data-add="chart"><span class="fam-ic">📊</span> Chart box</button>
+  <button type="button" data-add="pagebreak"><span class="fam-ic">⤵️</span> Page break</button>
+</div>
+
+
 <div class="modal-overlay" id="guideOverlay" style="display:none;">
   <div class="modal-box" id="guideBox"></div>
 </div>
 
+<div class="modal-overlay" id="photoEditorOverlay" style="display:none;">
+  <div class="modal-box photo-editor-box" id="photoEditorBox"></div>
+</div>
+
+<div class="modal-overlay" id="blockStyleOverlay" style="display:none;">
+  <div class="modal-box block-style-box" id="blockStyleBox"></div>
+</div>
+
+
 <input type="file" id="fileImport" accept="application/json" style="display:none">
 <input type="file" id="imageUpload" accept="image/*" style="display:none" multiple>
-<input type="file" id="guideHeroUpload" accept="image/*" style="display:none">
 
-<script src="presets.js?v=20261231d"></script>
+<script src="presets.js?v=20261235k"></script>
 <script src="colorpicker.js?v=20261231d"></script>
-<script src="app.js?v=20261233p"></script>
+<script src="app.js?v=20270101q"></script>
 </body>
 </html>
