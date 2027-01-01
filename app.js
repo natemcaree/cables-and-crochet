@@ -4015,8 +4015,8 @@ function openGuide(){
   __lastRenderedGuideStep = null;
   // The "info" and "sections" steps read live from state.content — fine
   // once a user has actually started customizing, but on a fresh/untouched
-  // session state.content IS one of the built-in sample demo presets
-  // (twisted/pecan), full of realistic-looking sample text. Showing that
+  // session state.content IS the built-in sample demo preset (twisted),
+  // full of realistic-looking sample text. Showing that
   // in the wizard as if it were already filled in/answered is exactly the
   // "default answers" bug reported — clear just the info specs and
   // section/text blocks (leaving abbrev/toc/gallery/chart blocks alone,
@@ -4024,7 +4024,7 @@ function openGuide(){
   // genuine blank slate whenever the loaded pattern still matches an
   // unmodified demo preset's title+byline. Already-customized content
   // (a changed title/byline) is left completely untouched.
-  const isUntouchedDemo = ["twisted", "pecan"].some(key => {
+  const isUntouchedDemo = ["twisted"].some(key => {
     const p = PRESETS[key] && PRESETS[key].content;
     return p && p.title === state.content.title && p.byline === state.content.byline;
   });

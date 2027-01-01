@@ -1329,6 +1329,16 @@ body.sim-print-measure .block-tag{
   padding:30px 32px;box-shadow:0 20px 60px rgba(0,0,0,.3);transition:width .2s;
   -webkit-overflow-scrolling:touch;touch-action:pan-y;
 }
+/* "Have to use the whitespace to scroll down [in the wizard]" -- the
+   Guide wizard's rows (section editors, photo/chart attach controls)
+   stack nearly edge-to-edge with only a thin gap between them, so a
+   touch-drag scroll gesture has very little genuinely empty space to
+   land on without accidentally grabbing a button/input instead.
+   Scoped to #guideBox specifically (not the shared .modal-box padding
+   above, which the Photo Editor and other modals also use and weren't
+   reported as hard to scroll) -- extra outer padding plus taller gaps
+   between rows below gives real breathing room to grab for scrolling. */
+#guideBox{padding:48px 44px;}
 /* Bumped up per explicit feedback ("still hard to see and type into") --
    760px read as cramped once a pattern has several sections each with
    their own heading-select + textarea + media-row stacked in view. */
@@ -1458,7 +1468,7 @@ textarea.guide-input{resize:vertical;font-family:inherit;}
 }
 .guide-abbrev-chip button{border:none;background:transparent;color:#c44;cursor:pointer;font-size:11px;padding:2px;}
 .guide-info-row, .guide-section-row{
-  border:1.5px solid #ececf2;border-radius:10px;padding:12px;margin-bottom:10px;background:#fafafc;
+  border:1.5px solid #ececf2;border-radius:10px;padding:14px;margin-bottom:20px;background:#fafafc;
 }
 .guide-info-row .guide-input:last-child, .guide-section-row .guide-input:last-child{margin-bottom:0;}
 .guide-info-label-row{display:flex; gap:8px; margin-bottom:8px;}

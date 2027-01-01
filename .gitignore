@@ -10,6 +10,13 @@ node_modules/
 *.jpg
 *.jpeg
 *.png
+# Real shipped asset, not a debug artifact -- the default "Sweater" sample
+# preset's cover polaroid photo (presets.js). Caught by the blanket *.jpg
+# rule above along with hundreds of genuine local test-render dumps; this
+# one line is why it was never actually pushed to GitHub, so the
+# production site's default sample pattern loaded with a broken/missing
+# cover image until this was added.
+!default-cover-photo.jpg
 bisect*.html
 canvas_*.html
 canvas_only*.html

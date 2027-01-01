@@ -51,41 +51,6 @@ const PRESETS = {
     ]
   },
 
-  pecan: {
-    design: {
-      titleFont: "'Cormorant Garamond', serif", titleColor: "#3a2a1a", titleSize: 56,
-      titleWeight: "700", titleSpacing: 2, titleCase: "uppercase", titleAlign: "center",
-      heroPad: "tall", heroBg: "#e9dcc8", heroText: "#3a2a1a", heroImg: "",
-      pageBg: "#fffdf8", accentColor: "#8a6d3b", bodyFont: "'EB Garamond', serif", contentWidth: 760,
-      boxStyle: "minimal", sectionStyle: "plain", infoCardBg: "#fffdf8", sectionBg: "#fffdf8", footerBg: "#f4ede1",
-      pageSize: "letter", showGuides: true
-    },
-    content: {
-      title: "Harbor Ridge Watch Cap",
-      byline: "A sample pattern — Thistlewood Designs",
-      info: [
-        { label: "Needles", value: "US 4 (3.5 mm) & US 6 (4.0 mm) 16\" circulars; DPNs for crown (sample placeholder)" },
-        { label: "Yarn", value: "~200 yds DK weight (sample placeholder)" },
-        { label: "Measurements", value: "8\" tall (brim folded), 14\" unstretched circumference (fits to 23\")" },
-        { label: "Gauge", value: "6 sts & 8 rows = 1\" in unblocked stockinette, smaller needles" },
-        { label: "Other Tools", value: "Tapestry needle, stitch marker" }
-      ],
-      blocks: [
-        { id: mkId(), type: "abbrev", heading: "Abbreviations", columns: 2, items: [
-          {abbr:"CO", def:"cast on"}, {abbr:"PM", def:"place marker"}, {abbr:"RM", def:"remove marker"},
-          {abbr:"K", def:"knit"}, {abbr:"P", def:"purl"}, {abbr:"K2tog", def:"knit 2 together"},
-          {abbr:"SSK", def:"slip slip knit"}, {abbr:"Rep", def:"repeat"}
-        ] },
-        { id: mkId(), type: "section", heading: "Brim", body: "With smaller needles, CO 120 sts. PM, join in the round. Work 1x1 ribbing (K1, P1) until piece measures 5\" from the cast-on edge. Switch to larger needles." },
-        { id: mkId(), type: "section", heading: "Body", body: "Knit every round (stockinette in the round) until piece measures 7.5\" total from the cast-on edge." },
-        { id: mkId(), type: "section", heading: "Crown Shaping", body: "Round 1: *K10, K2tog*; repeat around.\nRound 2 and every following even round: knit all stitches.\nRound 3: *K9, K2tog*; repeat around.\nRound 5: *K8, K2tog*; repeat around.\nContinue in this manner, working one fewer stitch between decreases every other round, until 12 stitches remain." },
-        { id: mkId(), type: "text", heading: "Finishing", body: "Break yarn, thread onto a tapestry needle, and draw through remaining live stitches to secure. Weave in ends. Lightly block if desired." }
-      ],
-      footer: { thanks: "Thanks for trying Cables and Crochet!", msg: "This is placeholder demo content — replace it with your own pattern before publishing.", email: "", links: [] }
-    },
-    images: []
-  },
-
   blank: {
     design: {
       titleFont: "'Baloo 2', sans-serif", titleColor: "#ffffff", titleSize: 48,
