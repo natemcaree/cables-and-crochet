@@ -1018,6 +1018,34 @@ function openConfirmModal(message, onConfirm){
 // one generic "Start typing here" for every section regardless of what
 // it's actually for — makes an empty new section read as a clear prompt
 // for THIS section specifically, not a blank unlabeled box.
+// Shared rows+add-step markup for a table block, reused by BOTH the main
+// canvas render() and the Guide wizard's inline table editor (previously
+// the wizard only showed a collapsed "Chart added"-style confirmation
+// badge for a table, with no way to actually see/edit its rows — per
+// explicit request, this makes real editing possible from either place
+// without the two ever drifting out of sync with each other.
+function renderStepsTableRowsHtml(blk, i){
+  const rows = blk.rows || [];
+  return `
+          <div class="steps-table">
+            ${rows.map((row, j) => `
+            <div class="steps-row" data-idx="${i}" data-j="${j}">
+              <div class="steps-num">${j + 1}</div>
+              <div class="steps-text" contenteditable="true" data-placeholder="Describe this step" data-bind="content.blocks.${i}.rows.${j}.text">${escapeHtml(row.text || "")}</div>
+              <div class="steps-photo-cell">
+                ${row.image
+                  ? `<div class="steps-photo-wrap">
+                      <img src="${row.image}">
+                      <button class="steps-photo-replace" data-action="table-photo-replace" data-idx="${i}" data-j="${j}" title="Replace photo">⟳</button>
+                      <button class="steps-photo-remove" data-action="table-photo-remove" data-idx="${i}" data-j="${j}" title="Remove photo">✕</button>
+                    </div>`
+                  : `<div class="steps-photo-dropzone" data-action="table-photo-add" data-idx="${i}" data-j="${j}">+ Photo</div>`}
+              </div>
+              <button class="steps-row-rm" data-action="table-row-rm" data-idx="${i}" data-j="${j}" title="Remove this step">✕</button>
+            </div>`).join("")}
+          </div>
+          <button class="btn small" data-action="table-row-add" data-idx="${i}">+ Add step</button>`;
+}
 function sectionBodyPlaceholder(heading){
   const h = (heading || "").trim();
   if(!h || h === "New Section" || h === "New Text Block") return "Start typing here";
@@ -1702,24 +1730,7 @@ function render(){
         </div>
         <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
         <div class="block-inner">
-          <div class="steps-table">
-            ${rows.map((row, j) => `
-            <div class="steps-row" data-idx="${i}" data-j="${j}">
-              <div class="steps-num">${j + 1}</div>
-              <div class="steps-text" contenteditable="true" data-placeholder="Describe this step" data-bind="content.blocks.${i}.rows.${j}.text">${escapeHtml(row.text || "")}</div>
-              <div class="steps-photo-cell">
-                ${row.image
-                  ? `<div class="steps-photo-wrap">
-                      <img src="${row.image}">
-                      <button class="steps-photo-replace" data-action="table-photo-replace" data-idx="${i}" data-j="${j}" title="Replace photo">⟳</button>
-                      <button class="steps-photo-remove" data-action="table-photo-remove" data-idx="${i}" data-j="${j}" title="Remove photo">✕</button>
-                    </div>`
-                  : `<div class="steps-photo-dropzone" data-action="table-photo-add" data-idx="${i}" data-j="${j}">+ Photo</div>`}
-              </div>
-              <button class="steps-row-rm" data-action="table-row-rm" data-idx="${i}" data-j="${j}" title="Remove this step">✕</button>
-            </div>`).join("")}
-          </div>
-          <button class="btn small" data-action="table-row-add" data-idx="${i}">+ Add step</button>
+          ${renderStepsTableRowsHtml(blk, i)}
         </div>
       </div>`;
       blockChunks.push({html, idx:i});
@@ -1944,6 +1955,17 @@ function render(){
   }
 }
 
+// Re-renders the Guide wizard's own copy of the current step, but only
+// if the guide is actually open right now — lets shared handlers (the
+// table-block actions above) keep both the main canvas AND an embedded
+// copy inside the wizard in sync, without forcing a pointless re-render
+// of a closed/invisible modal on every single edit made via the canvas.
+function refreshGuideIfOpen(){
+  const overlay = document.getElementById("guideOverlay");
+  if(overlay && overlay.style.display === "flex" && typeof renderGuideStep === "function"){
+    renderGuideStep();
+  }
+}
 function wireContentEvents(){
   document.querySelectorAll("[data-bind]").forEach(elm => {
     elm.addEventListener("input", () => {
@@ -2017,14 +2039,17 @@ function wireContentEvents(){
   // Step-by-step Table block: add/remove rows, add/replace/remove each
   // row's optional photo. Row text itself is handled by the normal
   // [data-bind] contenteditable wiring elsewhere — only the row/photo
-  // structural actions need their own handlers here.
+  // structural actions need their own handlers here. Also used when a
+  // table is embedded directly in the Guide wizard's sections step (see
+  // renderStepsTableRowsHtml) -- refreshGuideIfOpen() keeps that second
+  // copy in sync since render() alone only rebuilds the main canvas.
   document.querySelectorAll('[data-action="table-row-add"]').forEach(b => {
     b.onclick = () => {
       const blk = state.content.blocks[+b.dataset.idx];
       if(!blk) return;
       if(!blk.rows) blk.rows = [];
       blk.rows.push({text:"", image:null});
-      render(); markDirty(); reflowPageBreaks();
+      render(); markDirty(); reflowPageBreaks(); refreshGuideIfOpen();
       const row = document.querySelector(`.steps-row[data-idx="${b.dataset.idx}"][data-j="${blk.rows.length-1}"] .steps-text`);
       if(row) row.focus();
     };
@@ -2034,7 +2059,7 @@ function wireContentEvents(){
       const blk = state.content.blocks[+b.dataset.idx];
       if(!blk || !blk.rows) return;
       blk.rows.splice(+b.dataset.j, 1);
-      render(); markDirty(); reflowPageBreaks();
+      render(); markDirty(); reflowPageBreaks(); refreshGuideIfOpen();
     };
   });
   document.querySelectorAll('[data-action="table-photo-add"], [data-action="table-photo-replace"]').forEach(b => {
@@ -2050,7 +2075,7 @@ function wireContentEvents(){
         const reader = new FileReader();
         reader.onload = () => {
           row.image = reader.result;
-          render(); markDirty(); reflowPageBreaks();
+          render(); markDirty(); reflowPageBreaks(); refreshGuideIfOpen();
         };
         reader.readAsDataURL(file);
       };
@@ -2063,7 +2088,7 @@ function wireContentEvents(){
       const row = blk && blk.rows && blk.rows[+b.dataset.j];
       if(!row) return;
       row.image = null;
-      render(); markDirty(); reflowPageBreaks();
+      render(); markDirty(); reflowPageBreaks(); refreshGuideIfOpen();
     };
   });
   document.querySelectorAll('[data-action="blk-photo"]').forEach(b => {
@@ -3689,9 +3714,52 @@ function renderGuideStep(){
       <div class="guide-info-list">${rows}</div>
       <div class="guide-add-row" id="guideAddInfo">+ Add another spec</div>`;
   } else if(key === "sections"){
-    const sectionBlocks = (state.content.blocks || []).filter(b => b.type === "section" || b.type === "text");
-    const rows = sectionBlocks.map((blk, si) => {
-      const idx = state.content.blocks.indexOf(blk);
+    // Unified chronological list: every section/text row PLUS every
+    // standalone chart/table row (one not immediately attached to a
+    // section/text block — those instead show via that row's own "Chart
+    // added" badge) rendered together in real document order, each with
+    // its own up/down/remove controls. Previously chart/table rows were
+    // split into a completely separate list below the section rows,
+    // which broke chronological order visually (added first, but always
+    // rendered last) -- per explicit feedback this is now one list.
+    const guideItems = (state.content.blocks || []).map((b, i) => ({b, i})).filter(o => {
+      if(o.b.type === "section" || o.b.type === "text") return true;
+      if(o.b.type === "chart" || o.b.type === "table"){
+        const prev = state.content.blocks[o.i - 1];
+        return !(prev && (prev.type === "section" || prev.type === "text"));
+      }
+      return false;
+    });
+    const rows = guideItems.map(({b: blk, i: idx}, si) => {
+      const isFirst = si === 0, isLast = si === guideItems.length - 1;
+      const reorderHtml = `
+          <div class="guide-reorder">
+            <button data-reorder="sec-up" data-idx="${idx}" title="Move up" ${isFirst?"disabled":""}>↑</button>
+            <button data-reorder="sec-down" data-idx="${idx}" title="Move down" ${isLast?"disabled":""}>↓</button>
+          </div>`;
+      if(blk.type === "chart"){
+        return `
+        <div class="guide-media-row guide-media-row-chart">
+          <span class="gmr-icon">📊</span>
+          <input class="guide-input gmr-heading-input" data-sec-heading="${idx}" value="${escapeHtml(blk.heading || "Chart")}">
+          ${blk.image ? `<img class="gmr-thumb" src="${blk.image}">` : ""}
+          <button class="guide-media-btn" data-sec-chart-upload="${idx}" type="button">${blk.image ? "⟳ Replace" : "+ Upload"}</button>
+          ${reorderHtml}
+          <button class="gmr-rm" data-media-rm="${idx}" title="Remove">✕</button>
+        </div>`;
+      }
+      if(blk.type === "table"){
+        return `
+        <div class="guide-media-row guide-media-row-table">
+          <div class="gmr-table-head">
+            <span class="gmr-icon">📋</span>
+            <input class="guide-input gmr-heading-input" data-sec-heading="${idx}" value="${escapeHtml(blk.heading || "Table")}">
+            ${reorderHtml}
+            <button class="gmr-rm" data-media-rm="${idx}" title="Remove">✕</button>
+          </div>
+          ${renderStepsTableRowsHtml(blk, idx)}
+        </div>`;
+      }
       const isCustom = !GUIDE_SECTION_HEADINGS.includes(blk.heading);
       // A section's attached photos are any inline image anchored to this
       // block's id (state.images, mode:"inline" — same mechanism as the
@@ -3712,10 +3780,7 @@ function renderGuideStep(){
             <option value="__custom__" ${isCustom ? "selected":""}>Custom…</option>
           </select>
           <input class="guide-input guide-input-heading" data-sec-heading="${idx}" placeholder="Custom heading" value="${escapeHtml(blk.heading)}" style="${isCustom ? "" : "display:none;"}">
-          <div class="guide-reorder">
-            <button data-reorder="sec-up" data-idx="${idx}" title="Move up" ${si===0?"disabled":""}>↑</button>
-            <button data-reorder="sec-down" data-idx="${idx}" title="Move down" ${si===sectionBlocks.length-1?"disabled":""}>↓</button>
-          </div>
+          ${reorderHtml}
         </div>
         <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Start typing here" rows="6">${escapeHtml(blk.body||"")}</textarea>
         <div class="guide-section-media-row">
@@ -3724,35 +3789,11 @@ function renderGuideStep(){
         </div>
       </div>`;
     }).join("");
-    // Standalone chart/table blocks added via the "+ Add a Chart/Table
-    // section" buttons (i.e. NOT immediately following a section/text
-    // block, which would mean they're already represented by that row's
-    // own "Chart added" indicator) get their own compact confirmation
-    // row here — per explicit feedback that adding one "doesn't update
-    // inside the wizard" (nothing in this list changed to confirm it
-    // worked, since chart/table blocks were previously invisible here
-    // entirely).
-    const standaloneMediaBlocks = (state.content.blocks || []).filter((b, idx) => {
-      if(b.type !== "chart" && b.type !== "table") return false;
-      const prev = state.content.blocks[idx - 1];
-      return !(prev && (prev.type === "section" || prev.type === "text"));
-    });
-    const mediaRows = standaloneMediaBlocks.map(b => {
-      const idx = state.content.blocks.indexOf(b);
-      return `
-      <div class="guide-media-row">
-        <span class="gmr-icon">${b.type === "chart" ? "📊" : "📋"}</span>
-        <span class="gmr-label">${escapeHtml(b.heading || (b.type === "chart" ? "Chart" : "Table"))}</span>
-        <span class="gmr-added">✓ Added</span>
-        <button class="gmr-rm" data-media-rm="${idx}" title="Remove">✕</button>
-      </div>`;
-    }).join("");
     body = `
       ${stepLabel}
       <h2 class="guide-question">Write your pattern sections</h2>
       <p class="hint" style="margin-top:-6px;">Materials, instructions, finishing, care — add as many as you need, in any order. You can always restructure these later in the Content tab.</p>
       <div class="guide-section-list">${rows || '<p class="hint">No sections yet — add your first one below.</p>'}</div>
-      ${mediaRows ? `<div class="guide-media-list">${mediaRows}</div>` : ""}
       <div class="guide-add-row-group">
         <div class="guide-add-row" id="guideAddSection">+ Add a section</div>
         <div class="guide-add-row" id="guideAddChartSection">📊 + Add a Chart section</div>
@@ -3815,12 +3856,24 @@ function renderGuideStep(){
         if(j < 0 || j >= list.length) return;
         [list[idx], list[j]] = [list[j], list[idx]];
       } else {
-        // Section/text blocks live mixed in with other block types
-        // (pagebreaks, toc, abbrev, gallery, chart) at the top content
-        // level, so "up"/"down" here means "swap with the nearest OTHER
-        // section/text block", not simply idx±1 in the raw blocks array.
+        // Section/text/standalone-chart/standalone-table blocks all live
+        // mixed in with other block types (pagebreaks, toc, abbrev,
+        // gallery, attached chart/table) at the top content level, so
+        // "up"/"down" here means "swap with the nearest OTHER item that
+        // also shows as its own row in this wizard list", not simply
+        // idx±1 in the raw blocks array. A chart/table block ATTACHED to
+        // a section (i.e. shows as that section's own "Chart added"
+        // badge, not a separate row) is deliberately excluded — it isn't
+        // a reorderable row of its own here.
         const blocks = state.content.blocks;
-        const eligible = blocks.map((b,i) => ({b,i})).filter(o => o.b.type === "section" || o.b.type === "text");
+        const eligible = blocks.map((b,i) => ({b,i})).filter(o => {
+          if(o.b.type === "section" || o.b.type === "text") return true;
+          if(o.b.type === "chart" || o.b.type === "table"){
+            const prev = blocks[o.i - 1];
+            return !(prev && (prev.type === "section" || prev.type === "text"));
+          }
+          return false;
+        });
         const pos = eligible.findIndex(o => o.i === idx);
         const targetPos = dir === "sec-up" ? pos-1 : pos+1;
         if(targetPos < 0 || targetPos >= eligible.length) return;
@@ -3828,6 +3881,7 @@ function renderGuideStep(){
         [blocks[idx], blocks[otherIdx]] = [blocks[otherIdx], blocks[idx]];
       }
       markDirty();
+      render(); reflowPageBreaks();
       renderGuideStep();
     };
   });
@@ -3877,6 +3931,15 @@ function renderGuideStep(){
 
   box.querySelectorAll('[data-sec-heading]').forEach(inp => {
     inp.oninput = e => { state.content.blocks[+e.target.dataset.secHeading].heading = e.target.value; markDirty(); };
+  });
+  box.querySelectorAll('[data-sec-chart-upload]').forEach(btn => {
+    btn.onclick = () => {
+      const blkIdx = +btn.dataset.secChartUpload;
+      const input = document.createElement("input");
+      input.type = "file"; input.accept = "image/*";
+      input.onchange = () => setChartImageGlobal(blkIdx, input.files[0], renderGuideStep);
+      input.click();
+    };
   });
   box.querySelectorAll('[data-sec-select]').forEach(sel => {
     sel.onchange = e => {
@@ -3971,6 +4034,13 @@ function renderGuideStep(){
       input.click();
     };
   });
+  // Wires up [data-bind] contenteditable fields AND the table-row-add/
+  // rm/photo-* button handlers for any table block embedded directly in
+  // this step (see renderStepsTableRowsHtml) -- wireContentEvents()
+  // queries the whole document, not scoped to the main canvas, so this
+  // is safe/idempotent to call again here even though the main render()
+  // cycle already called it for the canvas's own copies of these blocks.
+  wireContentEvents();
 }
 
 document.getElementById("btnGuideMe").onclick = openGuide;
