@@ -3922,15 +3922,14 @@ function renderGuideStep(){
       const isCustom = !GUIDE_SECTION_HEADINGS.includes(blk.heading);
       // A section's attached photos are any inline image anchored to this
       // block's id (state.images, mode:"inline" — same mechanism as the
-      // block-controls "add photo" button in the Content tab). A section's
-      // "own" chart is modeled as a chart-type block immediately following
-      // it in state.content.blocks — charts are their own top-level block
-      // type (not nested inside a section), so "belongs to this section"
-      // just means "sits directly after it", same as how a designer would
-      // naturally place one by hand in the Content tab.
+      // block-controls "add photo" button in the Content tab). There's no
+      // separate "add chart" button here anymore -- per explicit feedback
+      // a chart is really just "a picture of a chart", so the regular
+      // Add photo button already covers it; a dedicated full-width chart
+      // block (resizable, its own caption/alignment) is still available
+      // via the standalone "+ Add a Chart section" button below when
+      // someone actually wants that distinct full-column treatment.
       const photoCount = (state.images || []).filter(img => img.mode === "inline" && img.anchorId === blk.id).length;
-      const nextBlk = state.content.blocks[idx + 1];
-      const hasChart = nextBlk && nextBlk.type === "chart";
       return `
       <div class="guide-section-row">
         <div class="guide-info-label-row">
@@ -3946,7 +3945,6 @@ function renderGuideStep(){
           <button class="guide-media-btn" data-sec-bullets="${idx}" type="button" title="Toggle bullet list">• Bullets</button>
           <button class="guide-media-btn" data-sec-numbers="${idx}" type="button" title="Toggle numbered list">1. Numbers</button>
           <button class="guide-media-btn" data-sec-photo="${idx}" type="button">📷 ${photoCount ? `Photo added (${photoCount})` : "Add photo"}</button>
-          <button class="guide-media-btn" data-sec-chart="${idx}" type="button" ${hasChart ? "disabled" : ""}>📊 ${hasChart ? "Chart added" : "Add chart"}</button>
         </div>
       </div>`;
     }).join("");
@@ -4215,28 +4213,6 @@ function renderGuideStep(){
       toggleListPrefix(blk, true);
       markDirty(); render(); reflowPageBreaks();
       renderGuideStep();
-    };
-  });
-  box.querySelectorAll('[data-sec-chart]').forEach(btn => {
-    btn.onclick = () => {
-      const blkIdx = +btn.dataset.secChart;
-      const blk = state.content.blocks[blkIdx];
-      if(!blk) return;
-      // Inserted as a real chart block directly after this section — same
-      // data model as adding one by hand in the Content tab (see addBlock).
-      // Re-render the guide step immediately (not just after the upload
-      // completes) since inserting a block shifts every later section's
-      // index — leaving the guide showing stale indices until the file
-      // picker resolves, including the common case of the user cancelling
-      // the picker entirely (onchange never fires, so nothing else would
-      // have refreshed those rows).
-      addBlock("chart", blkIdx + 1);
-      const chartIdx = blkIdx + 1;
-      renderGuideStep();
-      const input = document.createElement("input");
-      input.type = "file"; input.accept = "image/*";
-      input.onchange = () => setChartImageGlobal(chartIdx, input.files[0], renderGuideStep);
-      input.click();
     };
   });
   // Wires up [data-bind] contenteditable fields AND the table-row-add/
