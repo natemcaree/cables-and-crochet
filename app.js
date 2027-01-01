@@ -1526,9 +1526,28 @@ function attachInlinePhoto(blk, file, onDone){
     const canvasEl = document.getElementById("canvas");
     let x = 80, y = 80;
     if(blkEl && canvasEl){
-      const br = blkEl.getBoundingClientRect(), cr = canvasEl.getBoundingClientRect();
-      x = br.left - cr.left + 20;
-      y = br.top - cr.top + 20;
+      // "when I add a photo in the wizard... it shows up in a random
+      // place" -- getBoundingClientRect() is VIEWPORT-relative (depends
+      // on current scroll position). The Guide wizard is a modal sitting
+      // on top of the main canvas, which is a SEPARATE scrollable
+      // surface the user isn't looking at or controlling while in the
+      // wizard -- its scroll position at that moment is arbitrary, so a
+      // viewport-relative position came out looking random. offsetTop/
+      // offsetLeft (walked up the offsetParent chain to the canvas) are
+      // scroll-INDEPENDENT document-flow positions, so this now lands in
+      // the same place whether called from the main canvas or the
+      // wizard, regardless of either one's current scroll position.
+      let top = 0, left = 0, node = blkEl, guard = 0;
+      while(node && node !== canvasEl && guard < 50){
+        top += node.offsetTop;
+        left += node.offsetLeft;
+        node = node.offsetParent;
+        guard++;
+      }
+      if(node === canvasEl){
+        x = left + 20;
+        y = top + 20;
+      }
     }
     state.images.push({
       id: mkId(), src: reader.result, caption:"",
@@ -4259,7 +4278,11 @@ function renderGuideStep(){
       // block (resizable, its own caption/alignment) is still available
       // via the standalone "+ Add a Chart section" button below when
       // someone actually wants that distinct full-column treatment.
-      const sectionPhotos = (state.images || []).filter(img => img.mode === "inline" && img.anchorId === blk.id);
+      // attachInlinePhoto() (what this button actually calls) creates
+      // mode:"overlay" images, not "inline" -- matching only "inline"
+      // here meant a freshly-added photo NEVER matched this filter and
+      // never rendered a thumbnail. Match on anchorId regardless of mode.
+      const sectionPhotos = (state.images || []).filter(img => img.anchorId === blk.id);
       const photoThumbsHtml = sectionPhotos.length ? `
         <div class="guide-photo-thumbs">
           ${sectionPhotos.map(img => `
