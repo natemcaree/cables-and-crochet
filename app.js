@@ -374,9 +374,38 @@ function escapeHtml(s){ return String(s ?? "").replace(/&/g,"&amp;").replace(/</
 // "paste this bold text from Canva" actually keep the bold instead of
 // losing all formatting the way plain innerText extraction would.
 const INLINE_HTML_ALLOWED_TAGS = new Set(["B","STRONG","I","EM","U","BR","SPAN"]);
+// Many real paste sources (Google Docs above all, also Apple Notes and some
+// Word exports) encode bold/italic/underline purely as inline CSS on an
+// arbitrary element -- typically <span style="font-weight:700">text</span>
+// -- rather than real <b>/<i>/<u> tags. The strip pass below only ever
+// recognizes/keeps real semantic tags (plus a span's font-size), so that
+// kind of formatting silently vanished even after "Allow paste" was
+// granted and the text itself came through fine. Pre-pass: walk every
+// element BEFORE the strip pass and wrap its contents in the matching
+// real tag when its own inline style says so, so the strip pass below
+// sees (and correctly preserves) a normal semantic tag either way.
+function wrapStyledRunsAsTags(container){
+  Array.from(container.querySelectorAll("*")).forEach(el => {
+    const style = el.style;
+    if(!style) return;
+    const fw = style.fontWeight;
+    const isBold = fw === "bold" || fw === "bolder" || (fw && /^\d+$/.test(fw) && parseInt(fw, 10) >= 600);
+    const isItalic = style.fontStyle === "italic";
+    const dec = style.textDecorationLine || style.textDecoration || "";
+    const isUnderline = /underline/.test(dec);
+    if(!isBold && !isItalic && !isUnderline) return;
+    let wrapper = document.createElement("span");
+    while(el.firstChild) wrapper.appendChild(el.firstChild);
+    if(isUnderline){ const u = document.createElement("u"); u.appendChild(wrapper); wrapper = u; }
+    if(isItalic){ const i = document.createElement("i"); i.appendChild(wrapper); wrapper = i; }
+    if(isBold){ const b = document.createElement("b"); b.appendChild(wrapper); wrapper = b; }
+    el.appendChild(wrapper);
+  });
+}
 function sanitizeInlineHtml(html){
   const container = document.createElement("div");
   container.innerHTML = html;
+  wrapStyledRunsAsTags(container);
   const walk = (node) => {
     Array.from(node.childNodes).forEach(child => {
       if(child.nodeType === Node.TEXT_NODE) return;
