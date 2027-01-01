@@ -1,13 +1,140 @@
-// Pattern Studio v2 — tabbed, Canva-ish local builder for knit/crochet patterns.
+// Cables and Crochet v2 — tabbed, Canva-ish local builder for knit/crochet patterns.
 
 const STORAGE_KEY = "patternStudio.v2";
 const PAGE_SIZES = { letter: {w:8.5, h:11}, a4: {w:8.27, h:11.69}, legal: {w:8.5, h:14} };
+const FRAME_OPTIONS = [
+  { value: "none",     label: "No frame",     swatch: "transparent" },
+  { value: "gold",     label: "Gold",         swatch: "linear-gradient(135deg,#b8860b,#f5e3a1)" },
+  { value: "wood",     label: "Wood",         swatch: "linear-gradient(135deg,#8b5a2b,#d9b382)" },
+  { value: "stitched", label: "Stitched",     swatch: "repeating-linear-gradient(90deg,#fff 0 3px,#ff4f9a 3px 6px)" },
+  { value: "washi",    label: "Washi Tape",   swatch: "repeating-linear-gradient(45deg,#fff 0 4px,#ff6fa5 4px 8px)" },
+  { value: "neon",     label: "Neon Glow",    swatch: "linear-gradient(135deg,#ff4f9a,#7dd3fc)" }
+];
+const SHAPE_OPTIONS = [
+  { value: "square",   label: "Square / Rectangle" },
+  { value: "rounded",  label: "Rounded Rectangle" },
+  { value: "circle",   label: "Circle" },
+  { value: "polaroid", label: "Polaroid Card" },
+  { value: "hexagon",  label: "Hexagon" },
+  { value: "star",     label: "Star" },
+  { value: "heart",    label: "Heart" },
+  { value: "blob",     label: "Blob" },
+  { value: "arch",     label: "Arch" }
+];
+// Shared between the global Style-tab "Body font" dropdown and the
+// per-section style panel's font picker — one list, not two copies that
+// can drift apart when a font is added/removed.
+const FONT_OPTIONS = [
+  { value: "'Lato', sans-serif", label: "Lato" },
+  { value: "'Montserrat', sans-serif", label: "Montserrat" },
+  { value: "'Quicksand', sans-serif", label: "Quicksand" },
+  { value: "'Merriweather', serif", label: "Merriweather" },
+  { value: "'EB Garamond', serif", label: "EB Garamond" },
+  { value: "'Courier Prime', monospace", label: "Courier Prime" },
+  { value: "'Playfair Display', serif", label: "Playfair Display" },
+  { value: "'Oswald', sans-serif", label: "Oswald" },
+  { value: "'Baloo 2', cursive", label: "Baloo 2" },
+  { value: "'Cormorant Garamond', serif", label: "Cormorant Garamond" }
+];
+const CAPTION_OPTIONS = [
+  { value: "none",   label: "No caption",     swatch: "transparent" },
+  { value: "label",  label: "Caption label",  swatch: "#fff" },
+  { value: "bubble", label: "Speech bubble",  swatch: "linear-gradient(135deg,#ff4f9a,#ff8fc2)" },
+  { value: "banner", label: "Corner banner",  swatch: "linear-gradient(90deg,#ff4f9a,#7dd3fc)" },
+  { value: "sticky", label: "Sticky note",    swatch: "#fff59d" },
+  { value: "stamp",  label: "Postage stamp",  swatch: "repeating-linear-gradient(90deg,#fff 0 3px,#999 3px 4px)" },
+  { value: "neon",   label: "Neon sign",      swatch: "linear-gradient(135deg,#ff4f9a,#7dd3fc)" }
+];
 const STICKER_EMOJIS = [
   "🐧","🐑","🧶","🧵","🪡","✂️","🧦","🧣","🫖","☕",
   "🌸","🍂","⭐","💛","💕","🦋","🐝","🍄","🌿","✨"
 ];
+// Standard abbreviation bank for the Abbreviations block's quick-add
+// picker — grouped by craft since a crochet pattern needs a totally
+// different set than a knitting one, and designers shouldn't have to
+// type these out from scratch or hunt down a reference every time.
+const ABBREV_BANK = {
+  "Knitting": [
+    ["k","knit"], ["p","purl"], ["st(s)","stitch(es)"], ["k2tog","knit 2 together"],
+    ["p2tog","purl 2 together"], ["ssk","slip, slip, knit"], ["skp","slip, knit, pass slipped st over"],
+    ["yo","yarn over"], ["m1","make 1 (increase)"], ["kfb","knit into front & back of st"],
+    ["BO","bind off"], ["CO","cast on"], ["RS","right side"], ["WS","wrong side"],
+    ["rnd(s)","round(s)"], ["rep","repeat"], ["pm","place marker"], ["sm","slip marker"],
+    ["tbl","through back loop"], ["w&t","wrap and turn"],
+  ],
+  "Crochet": [
+    ["ch","chain"], ["sl st","slip stitch"], ["sc","single crochet"], ["hdc","half double crochet"],
+    ["dc","double crochet"], ["tr","treble crochet"], ["sp(s)","space(s)"], ["st(s)","stitch(es)"],
+    ["rep","repeat"], ["rnd(s)","round(s)"], ["RS","right side"], ["WS","wrong side"],
+    ["inc","increase"], ["dec","decrease"], ["yo","yarn over"], ["FO","fasten off"],
+    ["MC","magic circle"], ["BLO","back loop only"], ["FLO","front loop only"], ["sk","skip"],
+  ],
+};
+function openAbbrevPicker(anchorBtn, blkIdx){
+  document.querySelectorAll(".abbrev-pick-popover").forEach(p => p.remove());
+  const r = anchorBtn.getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "abbrev-pick-popover";
+  pop.style.left = Math.min(r.left, window.innerWidth - 300) + "px";
+  // Clamp vertically too — anchoring purely below the button can push the
+  // popover (and its "Add checked" button) entirely off the bottom of a
+  // short browser window, making it impossible to click. Flip above the
+  // button if there isn't room below.
+  const estHeight = 380;
+  const top = (r.bottom + 6 + estHeight <= window.innerHeight)
+    ? r.bottom + 6
+    : Math.max(10, r.top - estHeight - 6);
+  pop.style.top = top + "px";
+  // If the pattern's craft is set to one specific craft (Style tab), only
+  // show that craft's abbreviations — no point scrolling past 20 crochet
+  // terms to find a knitting one in a knitting-only pattern.
+  const craft = state.design.craft;
+  const crafts = craft === "knitting" ? ["Knitting"] : craft === "crochet" ? ["Crochet"] : Object.keys(ABBREV_BANK);
+  pop.innerHTML = crafts.map(craftName => `
+    <div class="abbrev-pick-group">
+      <div class="abbrev-pick-craft">${craftName}</div>
+      ${ABBREV_BANK[craftName].map(([abbr,def]) => `
+        <label class="abbrev-pick-item">
+          <input type="checkbox" data-abbr="${escapeHtml(abbr)}" data-def="${escapeHtml(def)}">
+          <b>${escapeHtml(abbr)}</b> <span>${escapeHtml(def)}</span>
+        </label>`).join("")}
+    </div>`).join("") + `<button class="btn small block abbrev-pick-add" type="button">Add checked</button>`;
+  document.body.appendChild(pop);
+  pop.querySelector(".abbrev-pick-add").onclick = (e) => {
+    e.stopPropagation();
+    const blk = state.content.blocks[blkIdx];
+    if(!blk) return;
+    if(!blk.items) blk.items = [];
+    pop.querySelectorAll('input[type="checkbox"]:checked').forEach(cb => {
+      // Skip exact duplicates rather than letting the same abbreviation
+      // (e.g. "st(s)", which appears in both the knit & crochet lists)
+      // get added twice if a designer checks entries from both groups.
+      if(!blk.items.some(it => it.abbr === cb.dataset.abbr && it.def === cb.dataset.def)){
+        blk.items.push({abbr: cb.dataset.abbr, def: cb.dataset.def});
+      }
+    });
+    pop.remove();
+    render(); markDirty();
+  };
+  setTimeout(() => {
+    document.addEventListener("pointerdown", function closeOnce(ev){
+      if(!ev.target.closest(".abbrev-pick-popover") && !ev.target.closest('[data-action="abbrev-pick"]')){
+        pop.remove();
+        document.removeEventListener("pointerdown", closeOnce);
+      }
+    });
+  }, 0);
+}
 const PAGE_MARGIN_IN = 0.6;
 const DPI = 96;
+// Internal top/bottom breathing room inside every non-cover page-box, so a
+// block that starts a fresh page never sits flush against the page's own
+// edge (previously: a new page's FIRST block got zero clearance at all,
+// since the overflow check only ever measured the BOTTOM of the page
+// against later blocks — the very first block on a page skipped that check
+// entirely, per render()'s `isFirstOnPage` branch). Shared with the
+// bottom-overflow threshold below so top and bottom clearance match.
+const PAGE_INNER_PAD_PX = 30;
 
 let state = loadState() || structuredClone(PRESETS.twisted);
 let currentTab = "style";
@@ -23,19 +150,61 @@ let collapsedBlocks = new Set();
 // keep forcing it back closed after the user opens it).
 let collapsedGroups = new Set();
 let seenGroups = new Set();
+// Image src values render()'s pagination-safety pass has already attached
+// a load/error listener to — module-level so it survives across render()
+// calls (which rebuild every <img> node from scratch each time). See the
+// comment at that call site for why this prevents an infinite reflow loop
+// on a permanently-broken image src.
+let pendingImageLoads = new Set();
+
+// Relative-luminance / contrast-ratio math (WCAG formula) — used to keep
+// the hero title/byline readable against whatever heroBg color gets
+// picked, since a plain hex-vs-hex comparison ("is it literally white on
+// white") misses the much more common real case: a LIGHT color (e.g.
+// pastel pink) paired with white text, which is technically two different
+// colors but still unreadably low-contrast — exactly the bug reported
+// ("no title... none that I can see") when heroBg was light and titleColor
+// had stayed at its white default from an earlier, darker background.
+function relLuminance(hex){
+  const c = (hex || "#000000").replace("#", "");
+  const r = parseInt(c.substr(0,2),16)/255, g = parseInt(c.substr(2,2),16)/255, b = parseInt(c.substr(4,2),16)/255;
+  const lin = v => (isNaN(v) ? 0 : (v <= 0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4)));
+  return 0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b);
+}
+function contrastRatio(hexA, hexB){
+  const l1 = relLuminance(hexA), l2 = relLuminance(hexB);
+  const lighter = Math.max(l1,l2), darker = Math.min(l1,l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function contrastingTextColor(bgHex){
+  return relLuminance(bgHex) > 0.45 ? "#1c1c22" : "#ffffff";
+}
 
 function ensureDefaults(){
   // backfill fields for states saved before new features existed
   const d = state.design;
   const defs = {
     boxStyle:"card", sectionStyle:"plain", infoCardBg:"#faf4ef", sectionBg:"#ffffff",
-    footerBg:"#faf4ef", pageSize:"letter", showGuides:true, heroPattern:"none", heroMode:"banner",
-    heroBgMode:"color", overviewMode:"compact", overviewTitleStyle:"sticker"
+    footerBg:"#faf4ef", pageSize:"letter", showGuides:true, heroPattern:"none", heroMode:"cover",
+    heroBgMode:"color", overviewMode:"full", overviewTitleStyle:"sticker", craft:"both",
+    bodySize:15, bodyAlign:"left"
   };
   Object.keys(defs).forEach(k => { if(d[k] === undefined) d[k] = defs[k]; });
   if(!state.images) state.images = [];
   if(!state.content.blocks) state.content.blocks = [];
   if(!state.content.coverPhotos) state.content.coverPhotos = [];
+  // Retroactive contrast fix for patterns saved before this check existed
+  // (or whose heroBg was changed through a path that predates the
+  // auto-flip on the color picker below) — below a 3:1 ratio the text is
+  // effectively invisible at a glance, which is exactly the reported bug.
+  // Covers both the title AND the byline/name color — same background,
+  // same failure mode, no reason to fix one and not the other.
+  if(d.titleColor && d.heroBg && contrastRatio(d.heroBg, d.titleColor) < 3){
+    d.titleColor = contrastingTextColor(d.heroBg);
+  }
+  if(d.heroText && d.heroBg && contrastRatio(d.heroBg, d.heroText) < 3){
+    d.heroText = contrastingTextColor(d.heroBg);
+  }
   // migrate from the old static-grid cover photos to draggable overlay images
   if(state.content.coverPhotos.length){
     state.content.coverPhotos.forEach((gi, i) => {
@@ -47,10 +216,36 @@ function ensureDefaults(){
     });
     state.content.coverPhotos = [];
   }
+  migrateToPageModel(state);
+}
+
+// One-time migration from the old flat-array-with-synthetic-pagebreak-
+// marker model to the real discrete-page rendering architecture. The
+// STORED shape of `state.content.blocks` / `state.images` is deliberately
+// UNCHANGED (still a flat blocks array, still canvas-relative image x/y —
+// see the cables-and-crochet-ops skill for the full rationale): pagination
+// is now computed fresh on every render() call via real DOM measurement,
+// so the only real migration work is stripping stale heuristic-inserted
+// page breaks that would otherwise force a wrong/extra split forever. Also
+// guarantees `state.content.pages` exists as a top-level array — render()
+// always recomputes and overwrites it with the current real pagination; it
+// is not an authoring surface, just an inspectable record of the result.
+function migrateToPageModel(state){
+  if(!state || !state.content) return;
+  if(Array.isArray(state.content.blocks)){
+    state.content.blocks = state.content.blocks.filter(b => !(b && b.type === "pagebreak" && b.auto));
+  }
+  if(!Array.isArray(state.content.pages)) state.content.pages = [];
 }
 ensureDefaults();
 
 let saveTimer = null;
+let historyStack = [];
+let historyIndex = -1;
+let historyTimer = null;
+let isApplyingHistory = false;
+const HISTORY_LIMIT = 100;
+
 function markDirty(){
   const s = document.getElementById("saveStatus");
   if(s) s.textContent = "saving…";
@@ -59,12 +254,76 @@ function markDirty(){
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     if(s) s.textContent = "saved";
   }, 300);
+  // Snapshot for undo/redo — debounced separately so rapid typing collapses
+  // into one history entry per pause rather than one per keystroke.
+  if(!isApplyingHistory){
+    clearTimeout(historyTimer);
+    historyTimer = setTimeout(pushHistorySnapshot, 500);
+  }
 }
+function pushHistorySnapshot(){
+  if(isApplyingHistory) return;
+  const snap = JSON.stringify(state);
+  if(historyIndex >= 0 && historyStack[historyIndex] === snap) return;
+  historyStack = historyStack.slice(0, historyIndex + 1);
+  historyStack.push(snap);
+  historyIndex = historyStack.length - 1;
+  if(historyStack.length > HISTORY_LIMIT){ historyStack.shift(); historyIndex--; }
+  updateUndoRedoButtons();
+}
+function applyHistorySnapshot(snap){
+  isApplyingHistory = true;
+  state = JSON.parse(snap);
+  selectedImageId = null;
+  renderSidebar(); render();
+  clearTimeout(saveTimer);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  const s = document.getElementById("saveStatus");
+  if(s) s.textContent = "saved";
+  updateUndoRedoButtons();
+  isApplyingHistory = false;
+}
+function undo(){
+  clearTimeout(historyTimer);
+  pushHistorySnapshot(); // capture any in-flight edit first so it isn't lost
+  if(historyIndex <= 0) return;
+  historyIndex--;
+  applyHistorySnapshot(historyStack[historyIndex]);
+}
+function redo(){
+  if(historyIndex >= historyStack.length - 1) return;
+  historyIndex++;
+  applyHistorySnapshot(historyStack[historyIndex]);
+}
+function updateUndoRedoButtons(){
+  const u = document.getElementById("undoBtn"), r = document.getElementById("redoBtn");
+  if(u) u.disabled = historyIndex <= 0;
+  if(r) r.disabled = historyIndex < 0 || historyIndex >= historyStack.length - 1;
+}
+// Seed history with the initial (loaded-or-default) state so the very first
+// undo has a baseline to fall back to.
+historyStack = [JSON.stringify(state)];
+historyIndex = 0;
 function loadState(){
   try{ const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : null; }
   catch(e){ return null; }
 }
 function escapeHtml(s){ return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+let __toastTimer = null;
+function showToast(message, isError){
+  let el = document.getElementById("appToast");
+  if(!el){
+    el = document.createElement("div");
+    el.id = "appToast";
+    el.className = "app-toast";
+    document.body.appendChild(el);
+  }
+  el.textContent = message;
+  el.classList.toggle("error", !!isError);
+  el.classList.add("show");
+  clearTimeout(__toastTimer);
+  __toastTimer = setTimeout(() => el.classList.remove("show"), isError ? 7000 : 3500);
+}
 function setPath(obj, path, value){
   const parts = path.split(".");
   let o = obj;
@@ -100,6 +359,7 @@ function wireGroupCollapse(){
   document.querySelectorAll(".group").forEach(group => {
     const label = group.querySelector(".group-label");
     if(!label) return;
+    if(group.classList.contains("no-collapse")) return;
     const key = label.textContent.trim();
     if(!seenGroups.has(key)){
       seenGroups.add(key);
@@ -124,9 +384,37 @@ const tab_renderers = {
    STYLE TAB
    ========================================================= */
 function renderStyleTab(){
+  let lintHtml = "";
+  {
+    const canvasEl = document.getElementById("canvas");
+    const warnings = [];
+    if(canvasEl){
+      const px = parseFloat(getComputedStyle(canvasEl).fontSize) || 16;
+      const pt = px / (96/72);
+      if(pt < 12) warnings.push(`Body text is about ${pt.toFixed(1)}pt — most pattern-writing guides recommend at least 12pt for print legibility.`);
+    }
+    const RISKY_FONTS = ["Caveat", "Pacifico"];
+    if(RISKY_FONTS.some(f => (state.design.bodyFont || "").includes(f))){
+      warnings.push(`Your body font may not clearly distinguish "1" from "l" at small sizes — worth double-checking in a printed test page.`);
+    }
+    if(warnings.length){
+      lintHtml = `<div class="lint-banner"><span class="lint-icon">⚠️</span><div><b>Legibility check:</b><br>${warnings.join("<br>")}</div></div>`;
+    }
+  }
   return `
   <p class="panel-title">Step 1</p>
   <p class="panel-sub">Set the look & feel. This applies to the whole pattern page.</p>
+  ${lintHtml}
+
+  <div class="group no-collapse">
+    <div class="group-label">Craft</div>
+    <div class="craft-toggle">
+      <button class="craft-btn${state.design.craft==="knitting"?' active':''}" data-craft="knitting">🧶 Knitting</button>
+      <button class="craft-btn${state.design.craft==="crochet"?' active':''}" data-craft="crochet">🪝 Crochet</button>
+      <button class="craft-btn${state.design.craft==="both"||!state.design.craft?' active':''}" data-craft="both">Both</button>
+    </div>
+    <p class="hint">Tailors craft-specific features (like inline stitch-count tags, which matter far more in crochet, and which abbreviations show first) to what you're actually writing. Doesn't change any text you've already typed.</p>
+  </div>
 
   <div class="group">
     <div class="group-label">Title</div>
@@ -302,21 +590,23 @@ function renderStyleTab(){
     <div class="field">
       <label>Body font</label>
       <select id="f-bodyFont">
-        <option value="'Lato', sans-serif">Lato</option>
-        <option value="'Montserrat', sans-serif">Montserrat</option>
-        <option value="'Quicksand', sans-serif">Quicksand</option>
-        <option value="'Merriweather', serif">Merriweather</option>
-        <option value="'EB Garamond', serif">EB Garamond</option>
-        <option value="'Courier Prime', monospace">Courier Prime</option>
-        <option value="'Playfair Display', serif">Playfair Display</option>
-        <option value="'Oswald', sans-serif">Oswald</option>
-        <option value="'Baloo 2', cursive">Baloo 2</option>
-        <option value="'Cormorant Garamond', serif">Cormorant Garamond</option>
+        ${FONT_OPTIONS.map(f => `<option value="${f.value}">${f.label}</option>`).join("")}
       </select>
     </div>
     <div class="field">
       <label>Content column width</label>
       <div class="field-row"><input type="range" id="f-contentWidth" min="500" max="700" step="10"><span class="valtag" id="v-contentWidth"></span></div>
+    </div>
+    <div class="field">
+      <label>Section text size</label>
+      <div class="field-row"><input type="range" id="f-bodySize" min="12" max="22" step="1"><span class="valtag" id="v-bodySize"></span></div>
+      <p class="hint" style="margin-top:4px;">Applies to every section/text block's body at once.</p>
+    </div>
+    <div class="field">
+      <label>Section text alignment</label>
+      <div class="segmented" id="g-bodyAlign">
+        <button data-v="left">Left</button><button data-v="center">Center</button><button data-v="right">Right</button><button data-v="justify">Justify</button>
+      </div>
     </div>
   </div>
 
@@ -345,36 +635,40 @@ function renderContentTab(){
   <p class="panel-title">Step 2</p>
   <p class="panel-sub">Edit text directly on the page — click any word to type. Use these controls to add/reorder blocks.</p>
 
-  <div class="group">
+  <div class="group no-collapse">
     <div class="group-label">Info boxes (sizing, gauge, needles…)</div>
     <button class="btn block" id="btnAddInfo">+ Add info box</button>
   </div>
 
-  <div class="group">
+  <div class="group no-collapse">
     <div class="group-label">Pattern blocks</div>
     <div class="btn-row">
       <button class="btn" id="btnAddText">+ Text block</button>
       <button class="btn" id="btnAddSection">+ Pattern section</button>
       <button class="btn" id="btnAddGallery">+ Photo block</button>
       <button class="btn" id="btnAddChart">+ Chart block</button>
+      <button class="btn" id="btnAddTable">+ Step-by-step table</button>
       <button class="btn" id="btnAddPagebreak">+ Page break</button>
     </div>
-    <p class="hint">Text blocks are free-form (e.g. Abbreviations, Care). Pattern sections are for numbered rounds/rows. Photo blocks are a drag-and-drop gallery. Chart blocks hold one diagram image + caption. Page breaks force a new printed page at that point.</p>
+    <p class="hint">Text blocks are free-form (e.g. Abbreviations, Care). Pattern sections are for numbered rounds/rows. Photo blocks are a drag-and-drop gallery. Chart blocks hold one diagram image + caption. Step-by-step tables are rows of "step text + a photo next to it" — good for tutorials. Page breaks force a new printed page at that point.</p>
   </div>
 
-  <div class="group">
+  <div class="group no-collapse">
     <div class="group-label">Quick-insert templates</div>
     <button class="btn block" id="btnAddCareTemplate">🧺 Add Care Instructions</button>
-    <p class="hint">Inserts a pre-written, fully editable care instructions block — just tweak the wording to match your fiber.</p>
+    <button class="btn block" id="btnAddToc" style="margin-top:8px;">📑 Add Table of Contents</button>
+    <p class="hint">The table of contents auto-lists every pattern section &amp; text block by its heading, as a clickable jump link — and shows the printed page number once exported. Add/rename/reorder blocks and it updates itself.</p>
+    <button class="btn block" id="btnAddAbbrevTemplate" style="margin-top:8px;">🧮 Add Abbreviations</button>
+    <p class="hint">A proper abbreviations block — pick terms from a standard knit/crochet list, type your own, reorder into 1–3 columns. Each entry stays independently editable.</p>
   </div>
 
-  <div class="group">
+  <div class="group no-collapse">
     <div class="group-label">Pagination</div>
     <button class="btn block" id="btnRecalcBreaks">↻ Recalculate page breaks</button>
     <p class="hint">Auto-runs after most edits. Click this if a section still looks split after heavy editing.</p>
   </div>
 
-  <div class="group">
+  <div class="group no-collapse">
     <div class="group-label">Footer</div>
     <p class="hint">Click the thank-you message, links or email directly at the bottom of the page to edit them. Use the + link button there to add more.</p>
   </div>
@@ -395,7 +689,7 @@ function renderImagesTab(){
 
   <div class="upload-dropzone" id="uploadZone">📷 Click to upload image(s) from your device</div>
 
-  <div class="group">
+  <div class="group no-collapse">
     <div class="group-label">Stickers</div>
     <p class="hint" style="margin-top:0;">Click to drop a sticker on the page — drag, resize and rotate it just like a photo.<br><b>Source:</b> standard Unicode emoji characters, rendered by your device/browser's built-in emoji font (e.g. Apple Color Emoji, Noto Color Emoji, Twemoji) — no external images loaded. Want different illustrated styles (including more penguins)? <a href="https://openmoji.org" target="_blank" rel="noopener">openmoji.org</a> is free (CC BY-SA 4.0) — download a PNG and upload it above.</p>
     <div class="sticker-grid" id="stickerGrid">
@@ -460,21 +754,23 @@ function renderExportTab(){
   <p class="panel-title">Step 4</p>
   <p class="panel-sub">Export your finished pattern.</p>
 
-  <div class="group">
+  <div class="group no-collapse">
     <div class="group-label">Print / Save as PDF</div>
     <button class="btn primary block" id="btnPrint">🖨 Export PDF / Print</button>
     <p class="hint">In the print dialog, click "More settings" and: turn <b>ON</b> "Background graphics" (or colors won't print), and turn <b>OFF</b> "Headers and footers" (or the browser adds its own title/URL/date at the top and bottom). Page breaks match the guide lines shown on the page.</p>
-    <button class="btn block" id="btnExportPdfServer" style="margin-top:8px;">⬇ Download PDF (true full-bleed cover)</button>
-    <p class="hint">If you're using the "Full cover page" hero layout, use this instead of Print — it renders the PDF on the server with a uniform zero-margin page system (padding lives on the content itself, not reserved browser margin), so the cover reliably fills the page 100% edge-to-edge, consistent across every page.</p>
+    <button class="btn block" id="btnExportPdfServer" style="margin-top:8px;">⬇ Export PDF (server-rendered)</button>
+    <p class="hint">Opens the real, fully-paginated PDF in a new tab (falls back to a direct download if your browser blocks the popup). Use this one if Print above doesn't paginate the "Full cover page" hero layout correctly on your device — it renders server-side instead of relying on your browser's own print engine.</p>
+    <button class="btn block" id="btnExportLargePrint" style="margin-top:8px;">🔎 Download Large-Print PDF</button>
+    <p class="hint">Same pattern, regenerated at 22pt, single-column, high-contrast, for low-vision readers — no need to hand-build a separate accessible version.</p>
   </div>
 
-  <div class="group">
+  <div class="group no-collapse">
     <div class="group-label">Backup / Transfer</div>
     <button class="btn block" id="btnExportJson">Export JSON (full project)</button>
     <button class="btn block" id="btnImportJson" style="margin-top:8px;">Import JSON</button>
   </div>
 
-  <div class="group">
+  <div class="group no-collapse">
     <div class="group-label">Start over</div>
     <button class="btn danger block" id="btnReset">Reset to sample</button>
   </div>
@@ -500,6 +796,9 @@ function wireSidebar(){
     el("f-bodyFont").value = d.bodyFont; el("f-bodyFont").oninput = e => upd("bodyFont", e.target.value);
     el("f-contentWidth").value = d.contentWidth; el("v-contentWidth").textContent = d.contentWidth+"px";
     el("f-contentWidth").oninput = e => { upd("contentWidth", +e.target.value); el("v-contentWidth").textContent = e.target.value+"px"; };
+    el("f-bodySize").value = d.bodySize; el("v-bodySize").textContent = d.bodySize+"px";
+    el("f-bodySize").oninput = e => { upd("bodySize", +e.target.value); el("v-bodySize").textContent = e.target.value+"px"; };
+    setSeg("g-bodyAlign", d.bodyAlign, v => upd("bodyAlign", v));
     el("f-pageSize").value = d.pageSize; el("f-pageSize").oninput = e => { upd("pageSize", e.target.value); reflowPageBreaks(); };
     el("f-showGuides").checked = d.showGuides; el("f-showGuides").onchange = e => { upd("showGuides", e.target.checked); updateGuides(); };
     setSeg("g-overviewMode", d.overviewMode, v => { upd("overviewMode", v); render(); reflowPageBreaks(); });
@@ -517,8 +816,26 @@ function wireSidebar(){
     setSeg("g-sectionStyle", d.sectionStyle, v => { upd("sectionStyle", v); reflowPageBreaks(); }, true);
 
     mountColor(el("mount-heroTitleColor"), d.titleColor, v => upd("titleColor", v));
-    mountColor(el("mount-heroBg"), d.heroBg, v => upd("heroBg", v));
-    mountColor(el("mount-heroText"), d.heroText, v => upd("heroText", v));
+    mountColor(el("mount-heroBg"), d.heroBg, v => {
+      upd("heroBg", v);
+      // Only auto-flip a text color if the NEW background would make it
+      // hard to read — preserves a manual choice that's already fine, only
+      // rescues the case that was actually reported (a held-over text
+      // color that no longer has enough contrast once the background
+      // changes). Checks both title AND byline, same failure mode for both.
+      let changed = false;
+      if(contrastRatio(v, d.titleColor) < 3){ d.titleColor = contrastingTextColor(v); changed = true; }
+      if(contrastRatio(v, d.heroText) < 3){ d.heroText = contrastingTextColor(v); changed = true; }
+      if(changed){ applyDesign(); renderSidebar(); }
+    });
+    mountColor(el("mount-heroText"), d.heroText, v => {
+      upd("heroText", v);
+      if(contrastRatio(d.heroBg, v) < 3){
+        d.heroText = contrastingTextColor(d.heroBg);
+        applyDesign();
+        renderSidebar();
+      }
+    });
     mountColor(el("mount-infoCardBg"), d.infoCardBg, v => upd("infoCardBg", v));
     mountColor(el("mount-sectionBg"), d.sectionBg, v => upd("sectionBg", v));
     mountColor(el("mount-accentColor"), d.accentColor, v => upd("accentColor", v));
@@ -529,15 +846,28 @@ function wireSidebar(){
   if(currentTab === "content"){
     el("btnAddInfo").onclick = () => { state.content.info.push({label:"New Field", value:"…"}); render(); markDirty(); };
     el("btnAddText").onclick = () => { addBlock("text"); };
-    el("btnAddSection").onclick = () => { addBlock("section"); };
+    el("btnAddSection").onclick = (e) => { openSectionTypePopover(e.currentTarget); };
     el("btnAddGallery").onclick = () => { addBlock("gallery"); };
     el("btnAddChart").onclick = () => { addBlock("chart"); };
+    el("btnAddTable").onclick = () => { addBlock("table"); };
     el("btnAddPagebreak").onclick = () => { addBlock("pagebreak"); };
     el("btnRecalcBreaks").onclick = () => reflowPageBreaks();
     el("btnAddCareTemplate").onclick = () => {
       state.content.blocks.push({
         id: mkId(), type: "text", heading: "Care Instructions",
         body: "Hand wash cold in a gentle wool-safe detergent.\nDo not wring — press out excess water in a towel.\nLay flat to dry, shaped as desired; keep out of direct sun.\nDo not tumble dry. Do not iron directly on the fabric.\nStore folded, not hung, to avoid stretching."
+      });
+      render(); markDirty(); reflowPageBreaks();
+    };
+    el("btnAddToc").onclick = () => addBlock("toc", 0);
+    const abbrevBtn = el("btnAddAbbrevTemplate");
+    if(abbrevBtn) abbrevBtn.onclick = () => {
+      state.content.blocks.push({
+        id: mkId(), type: "abbrev", heading: "Abbreviations", columns: 2,
+        items: [
+          {abbr:"k", def:"knit"}, {abbr:"p", def:"purl"}, {abbr:"st(s)", def:"stitch(es)"},
+          {abbr:"rep", def:"repeat"},
+        ]
       });
       render(); markDirty(); reflowPageBreaks();
     };
@@ -603,57 +933,42 @@ function wireSidebar(){
       document.title = state.content.title || "Pattern";
       window.print();
     };
-    el("btnExportPdfServer").onclick = async () => {
-      const btn = el("btnExportPdfServer");
-      const origLabel = btn.textContent;
-      btn.textContent = "Rendering…"; btn.disabled = true;
-      try{
-        const canvasHtml = document.getElementById("canvas").outerHTML;
-        const cssHref = document.querySelector('link[href*="app.css"]').href;
-        const cssText = await (await fetch(cssHref)).text();
-        // Reuse the exact same print CSS the live on-screen guides and the
-        // native Print button use (updatePagePrintCss) — one source of truth
-        // for pagination/bleed logic instead of two copies that can drift.
-        // It's wrapped in `@media print {...}` so it doesn't affect the
-        // live on-screen editor view, but that wrapper measurably breaks
-        // WeasyPrint's percentage-height resolution for the cover (reduces
-        // fill from 100% to ~94.5%, verified by testing with/without it) —
-        // and WeasyPrint's media type is already 'print' by default, so the
-        // wrapper is redundant for export. Strip it: @media print { X } -> X
-        let printCss = document.getElementById("pagePrintStyle").textContent;
-        printCss = printCss.replace(/@media\s+print\s*\{/, "").replace(/\}\s*$/, "");
-        const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
-          <style>${cssText}</style>
-          <style>${printCss}</style>
-          <style>body{margin:0;} .canvas{box-shadow:none !important;margin:0 auto !important;}</style>
-          </head><body>${canvasHtml}</body></html>`;
-        const resp = await fetch("/export-pdf", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({ html, base_url: location.href })
-        });
-        if(!resp.ok){ throw new Error(await resp.text()); }
-        const blob = await resp.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url; a.download = filename("pdf"); a.click();
-        URL.revokeObjectURL(url);
-      } catch(err){
-        alert("PDF export failed: " + err.message);
-      } finally {
-        btn.textContent = origLabel; btn.disabled = false;
-      }
-    };
+    el("btnExportPdfServer").onclick = () => exportPdfServer(el("btnExportPdfServer"), "", filename("pdf"));
+    const largePrintBtn = el("btnExportLargePrint");
+    if(largePrintBtn) largePrintBtn.onclick = () => exportPdfServer(largePrintBtn,
+      // Large-print overrides: bump every text size way up, force single
+      // column, and strip anything relying on color alone to carry meaning
+      // — per the accessible-pattern research (22pt body text, no columns,
+      // high contrast), rather than requiring a hand-built second PDF.
+      `body, .content-block, .body-text, .chart-caption, .info-item{font-size:22pt !important; line-height:1.6 !important;}
+       h1,.title{font-size:36pt !important;} h2,.block-heading{font-size:26pt !important;}
+       .content-block{columns:1 !important; column-count:1 !important;}
+       /* The Abbreviations block's own multi-column layout (.abbrev-grid)
+          carries its OWN inline style="columns:N" set per-block by the
+          column-count picker — forcing single-column on the outer
+          .content-block wrapper alone doesn't reach this nested element,
+          so at 2 or 3 columns the 22pt large-print text was overlapping/
+          running together (e.g. "K2tog" and its definition colliding)
+          because each column was far too narrow for 22pt glyphs. Must be
+          forced single-column here too. */
+       .abbrev-grid{columns:1 !important; column-count:1 !important;}
+       *{color:#000 !important; background:#fff !important;}
+       .content-block,.pattern-section{border:2px solid #000 !important;}`,
+      filename("large-print.pdf"));
     el("btnExportJson").onclick = () => downloadFile(JSON.stringify(state, null, 2), filename("json"), "application/json");
     el("btnImportJson").onclick = () => document.getElementById("fileImport").click();
     el("btnReset").onclick = () => {
-      if(!confirm("Reset to the default sample? This clears your current edits.")) return;
-      state = structuredClone(PRESETS.twisted); ensureDefaults();
-      renderSidebar(); render(); markDirty();
+      openConfirmModal("Reset to the default sample? This clears your current edits.", () => {
+        state = structuredClone(PRESETS.twisted); ensureDefaults();
+        renderSidebar(); render(); markDirty();
+      });
     };
   }
 
   function upd(key, val){ d[key] = val; applyDesign(); markDirty(); }
+  document.querySelectorAll("[data-craft]").forEach(b => {
+    b.onclick = () => { d.craft = b.dataset.craft; markDirty(); render(); renderSidebar(); };
+  });
 }
 
 function setSeg(groupId, value, onChange, isStyleGrid){
@@ -670,6 +985,388 @@ function setSeg(groupId, value, onChange, isStyleGrid){
 }
 
 function filename(ext){ return (state.content.title||"pattern").replace(/\s+/g,"_") + "." + ext; }
+
+// Per-block style override — lets one section/text block's body deviate
+// from the page-wide bodySize/bodyAlign/bodyFont defaults (size, font,
+// color) plus bullet/numbered list formatting, all from one small panel
+// instead of a separate "• List"/"1. List" button pair (which the user
+// found confusing in isolation) plus no way to restyle a single section.
+// `undefined` on any of these three fields means "inherit the page
+// default" — only set what's actually been overridden, so a pattern-wide
+// font/size/color change still reaches every block that hasn't opted out.
+function openConfirmModal(message, onConfirm){
+  document.querySelectorAll(".confirm-popover").forEach(p => p.remove());
+  const wrap = document.createElement("div");
+  wrap.className = "modal-overlay confirm-popover";
+  wrap.style.display = "flex";
+  wrap.innerHTML = `
+    <div class="modal-box confirm-box">
+      <p>${escapeHtml(message)}</p>
+      <div class="pe-footer" style="border-top:none;padding:16px 0 0;">
+        <button class="btn" id="cfCancel" type="button">Cancel</button>
+        <button class="btn primary" id="cfOk" type="button">OK</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.querySelector("#cfCancel").onclick = close;
+  wrap.querySelector("#cfOk").onclick = () => { close(); onConfirm(); };
+}
+// A contextual empty-body placeholder, generated from the section's own
+// heading (e.g. heading "Notions" -> "Add Notions notes here") instead of
+// one generic "Start typing here" for every section regardless of what
+// it's actually for — makes an empty new section read as a clear prompt
+// for THIS section specifically, not a blank unlabeled box.
+function sectionBodyPlaceholder(heading){
+  const h = (heading || "").trim();
+  if(!h || h === "New Section" || h === "New Text Block") return "Start typing here";
+  return `Add ${h} notes here`;
+}
+function blockStyleInline(blk){
+  let s = "";
+  if(blk.styleFontSize) s += `font-size:${blk.styleFontSize}px;`;
+  if(blk.styleFontFamily) s += `font-family:${blk.styleFontFamily};`;
+  if(blk.styleColor) s += `color:${blk.styleColor};`;
+  if(blk.styleAlign) s += `text-align:${blk.styleAlign};`;
+  return s;
+}
+// Replaces a native window.prompt() for the same job — prompt() is a
+// blocking synchronous dialog that iOS/iPadOS does not render at all once
+// the site is added to the home screen as a standalone PWA (it silently
+// no-ops, which is exactly what "it doesn't work" on iPad looks like from
+// the outside). A small in-page popover works identically everywhere.
+// Still appends at the end of the block's body rather than at the text
+// caret — a toolbar-button tap loses the contenteditable's selection on
+// every platform, touch or not, so there is no real "cursor position" left
+// to insert at by the time this fires.
+function openStitchCountPicker(anchorBtn, blkIdx){
+  document.querySelectorAll(".stitchcount-popover").forEach(p => p.remove());
+  const blk = state.content.blocks[blkIdx];
+  if(!blk) return;
+  const r = anchorBtn.getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "stitchcount-popover";
+  pop.style.left = Math.min(r.left, window.innerWidth - 220) + "px";
+  pop.style.top = (r.bottom + 8) + "px";
+  pop.innerHTML = `
+    <label>Stitch count to add</label>
+    <div class="scp-row">
+      <input type="number" id="scpInput" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 24" min="0">
+      <button class="btn primary" id="scpAdd" type="button">Add</button>
+    </div>
+  `;
+  document.body.appendChild(pop);
+  const input = pop.querySelector("#scpInput");
+  input.focus();
+  const commit = () => {
+    const trimmed = input.value.trim();
+    if(!/^\d+$/.test(trimmed)){ showToast("Enter a plain number, e.g. 24", true); input.focus(); return; }
+    blk.body = (blk.body ? blk.body.replace(/\s+$/, "") + " " : "") + `[${trimmed} sts]`;
+    render(); markDirty(); reflowPageBreaks();
+    pop.remove();
+  };
+  pop.querySelector("#scpAdd").onclick = commit;
+  input.addEventListener("keydown", e => { if(e.key === "Enter") commit(); });
+  setTimeout(() => {
+    document.addEventListener("pointerdown", function closeOnce(ev){
+      if(!ev.target.closest(".stitchcount-popover") && !ev.target.closest('[data-action="blk-stitchcount"]')){
+        pop.remove();
+        document.removeEventListener("pointerdown", closeOnce);
+      }
+    });
+  }, 0);
+}
+// Bullet/numbered list toggles operate on the WHOLE block's body rather
+// than the current selection — a toolbar-button click loses the
+// contenteditable's caret/selection (same tradeoff as the stitch-count
+// button), so per-line toggling on every non-blank line is the simplest
+// reliable behavior. Clicking again removes the prefix it just added
+// (detected by checking every non-blank line already matches); switching
+// from one list type to the other replaces the old prefix.
+function toggleListPrefix(blk, makeNumbered){
+  const lines = blk.body.split("\n");
+  const nonBlank = lines.filter(l => l.trim());
+  const already = nonBlank.length && nonBlank.every(l => makeNumbered ? /^\d+\.\s/.test(l.trim()) : /^•\s/.test(l.trim()));
+  let n = 0;
+  blk.body = lines.map(l => {
+    const t = l.trim();
+    if(!t) return l;
+    const stripped = t.replace(/^(?:•|\d+\.)\s*/, "");
+    if(already) return stripped;
+    n++;
+    return makeNumbered ? `${n}. ${stripped}` : `• ${stripped}`;
+  }).join("\n");
+}
+// Top-level so both the normal Content-tab chart dropzone AND the Guide
+// wizard's section row (which has its own "add chart" button) can share
+// one upload path instead of duplicating the FileReader logic.
+function setChartImageGlobal(blkIdx, file, onDone){
+  const blk = state.content.blocks[blkIdx];
+  if(!blk || blk.type !== "chart" || !file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    blk.image = reader.result;
+    reflowPageBreaks();
+    // render()'s pagination pass measures real DOM height synchronously,
+    // right after this <img> is inserted — but an <img src="..."> (even a
+    // data: URL) doesn't necessarily have its natural size available at
+    // that exact instant, so the very first pagination pass can measure
+    // this block as shorter than it actually is and let it overflow past
+    // the page it landed on. Once the browser finishes decoding it (the
+    // 'load' event, or immediately if it's already `.complete`), repaginate
+    // once more with the REAL height now known.
+    const imgEl = document.querySelector(`#block-${blk.id} .chart-image-wrap img`);
+    if(imgEl && !imgEl.complete){
+      imgEl.addEventListener("load", () => reflowPageBreaks(), { once: true });
+    }
+    if(onDone) onDone();
+  };
+  reader.readAsDataURL(file);
+}
+// Same sharing rationale as setChartImageGlobal above — the block-controls
+// "add photo" button and the Guide wizard's per-section "add photo" button
+// both attach a photo near/for a specific section/text block.
+//
+// Defaults to mode:"overlay" (pop-out/free-floating), matching the same
+// call made for the main Images-tab upload flow (see its own comment) —
+// per explicit user feedback, popped-out/free images being the default
+// is the right call: it's immediately visible wherever it lands, rather
+// than silently wrapped into a specific paragraph's text flow where it's
+// easy to not notice at all. Positioned near the section it was added
+// from (not some generic corner), using the section's current on-canvas
+// position — same placement math as the existing "pop out" conversion
+// for an inline image going free (see the "free" inline-toolbar action).
+// A user who genuinely wants text-wrap can still switch an image to
+// Inline via the Images tab detail panel.
+function attachInlinePhoto(blk, file, onDone){
+  if(!blk || !file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if(!state.images) state.images = [];
+    const blkEl = document.getElementById("block-" + blk.id);
+    const canvasEl = document.getElementById("canvas");
+    let x = 80, y = 80;
+    if(blkEl && canvasEl){
+      const br = blkEl.getBoundingClientRect(), cr = canvasEl.getBoundingClientRect();
+      x = br.left - cr.left + 20;
+      y = br.top - cr.top + 20;
+    }
+    state.images.push({
+      id: mkId(), src: reader.result, caption:"", mode:"overlay",
+      x, y, w: 180, rotation: 0, shape:"rounded",
+      z: state.images.length + 1
+    });
+    render(); reflowPageBreaks();
+    if(onDone) onDone();
+  };
+  reader.readAsDataURL(file);
+}
+function openBlockStylePanel(anchorBtn, blkIdx){
+  document.querySelectorAll(".block-style-popover").forEach(p => p.remove());
+  const blk = state.content.blocks[blkIdx];
+  if(!blk) return;
+  const r = anchorBtn.getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "block-style-popover";
+  const popWidth = 240;
+  pop.style.left = Math.min(Math.max(8, r.left), window.innerWidth - popWidth - 8) + "px";
+  const estHeight = 300;
+  const top = (r.bottom + 8 + estHeight <= window.innerHeight) ? r.bottom + 8 : Math.max(8, r.top - estHeight - 8);
+  pop.style.top = top + "px";
+  const size = blk.styleFontSize || state.design.bodySize || 15;
+  pop.innerHTML = `
+    <div class="bsp-head">
+      <span>Section style</span>
+      <button class="bsp-x" id="bspClose" title="Close" type="button">✕</button>
+    </div>
+    <div class="bsp-row">
+      <label>Size</label>
+      <div class="field-row"><input type="range" id="bspSize" min="12" max="30" step="1" value="${size}"><span class="valtag" id="bspSizeVal">${size}px</span></div>
+    </div>
+    <div class="bsp-row">
+      <label>Font</label>
+      <select class="pe-select" id="bspFont"><option value="">(page default)</option>${FONT_OPTIONS.map(f => `<option value="${f.value}" ${blk.styleFontFamily===f.value?"selected":""}>${f.label}</option>`).join("")}</select>
+    </div>
+    <div class="bsp-row">
+      <label>Color</label>
+      <div id="bspColorMount"></div>
+    </div>
+    <div class="bsp-row">
+      <label>Align</label>
+      <div class="segmented" id="g-bspAlign">
+        <button data-v="left">Left</button><button data-v="center">Center</button><button data-v="right">Right</button>
+      </div>
+    </div>
+    <div class="bsp-row">
+      <label>List</label>
+      <div class="btn-row">
+        <button class="btn" id="bspBullets" type="button">• Bullets</button>
+        <button class="btn" id="bspNumbers" type="button">1. Numbers</button>
+      </div>
+    </div>
+    <button class="btn block" id="bspReset" type="button" style="margin-top:2px;">Reset to default</button>
+  `;
+  document.body.appendChild(pop);
+  setSeg("g-bspAlign", blk.styleAlign || "", v => {
+    blk.styleAlign = v;
+    render(); markDirty();
+  });
+  const sizeSlider = pop.querySelector("#bspSize");
+  const sizeVal = pop.querySelector("#bspSizeVal");
+  sizeSlider.oninput = () => {
+    blk.styleFontSize = +sizeSlider.value;
+    sizeVal.textContent = sizeSlider.value + "px";
+    render(); markDirty();
+  };
+  pop.querySelector("#bspFont").onchange = (e) => {
+    blk.styleFontFamily = e.target.value || undefined;
+    render(); markDirty();
+  };
+  mountColor(pop.querySelector("#bspColorMount"), blk.styleColor || "#1c1c22", v => {
+    blk.styleColor = v;
+    render(); markDirty();
+  });
+  pop.querySelector("#bspBullets").onclick = () => {
+    toggleListPrefix(blk, false);
+    render(); markDirty(); reflowPageBreaks();
+  };
+  pop.querySelector("#bspNumbers").onclick = () => {
+    toggleListPrefix(blk, true);
+    render(); markDirty(); reflowPageBreaks();
+  };
+  pop.querySelector("#bspReset").onclick = () => {
+    delete blk.styleFontSize; delete blk.styleFontFamily; delete blk.styleColor; delete blk.styleAlign;
+    render(); markDirty();
+    pop.remove();
+  };
+  pop.querySelector("#bspClose").onclick = () => pop.remove();
+  setTimeout(() => {
+    document.addEventListener("pointerdown", function closeOnce(ev){
+      if(!ev.target.closest(".block-style-popover") && !ev.target.closest('[data-action="blk-style"]')){
+        pop.remove();
+        document.removeEventListener("pointerdown", closeOnce);
+      }
+    });
+  }, 0);
+}
+
+// Shared by the normal server-PDF export and the experimental large-print
+// export — same request/response plumbing, the only difference is an
+// extra CSS string appended after everything else so it can !important
+// override sizing/color without duplicating the whole export flow.
+//
+// Also opens the finished PDF in a new tab, not just a download — printing
+// an ALREADY-PAGINATED PDF file is reliable on every device/browser,
+// because there's no live CSS-to-pages computation left to do (that's
+// exactly the step that's inconsistent across engines, see the Export tab
+// copy/skill notes on Chrome cover-truncation vs iPad Safari cover-bleed).
+// Once the file exists, "print it" just means rendering fixed pages — the
+// part every platform already does correctly.
+// Builds the export-time HTML snapshot with each overlay photo (from the
+// single shared #imglayer the live editor uses) reparented into the
+// correct PAGE's own `.page-imglayer`, repositioned relative to THAT
+// page's top instead of the whole stacked-canvas top. Operates on a
+// detached clone — never touches the live editing DOM. This is the real,
+// ground-truth fix for the old "overlay photo vanishes from a multi-page
+// PDF export" bug: each `.page-box` is a single non-fragmenting box by
+// construction (see render()'s pagination pass + updatePagePrintCss()),
+// so an absolutely-positioned layer confined to ONE page-box can never hit
+// WeasyPrint's containing-block-fragmentation limitation.
+function buildExportHtml(){
+  const stage = document.getElementById("canvasStage");
+  const liveImgLayer = document.getElementById("imglayer");
+  const clone = stage.cloneNode(true);
+  const cloneImgLayer = clone.querySelector("#imglayer");
+  if(cloneImgLayer) cloneImgLayer.remove(); // replaced by per-page layers below
+
+  const livePageBoxes = Array.from(stage.querySelectorAll(".page-box"));
+  const clonePageBoxes = Array.from(clone.querySelectorAll(".page-box"));
+  const ranges = livePageBoxes.map(pb => ({ top: pb.offsetTop, bottom: pb.offsetTop + pb.offsetHeight }));
+  clonePageBoxes.forEach(cpb => {
+    const sub = document.createElement("div");
+    sub.className = "page-imglayer";
+    cpb.appendChild(sub);
+  });
+
+  const floatEls = liveImgLayer ? Array.from(liveImgLayer.children).filter(el => el.classList.contains("float-img")) : [];
+  floatEls.forEach(el => {
+    const top = parseFloat(el.style.top) || 0;
+    let pageIdx = ranges.findIndex(r => top >= r.top - 1 && top < r.bottom);
+    if(pageIdx === -1) pageIdx = top < (ranges[0] ? ranges[0].top : 0) ? 0 : ranges.length - 1;
+    if(pageIdx < 0) pageIdx = 0;
+    const localTop = top - ranges[pageIdx].top;
+    const elClone = el.cloneNode(true);
+    elClone.style.top = localTop + "px";
+    const target = clonePageBoxes[pageIdx] && clonePageBoxes[pageIdx].querySelector(".page-imglayer");
+    if(target) target.appendChild(elClone);
+  });
+
+  return clone.outerHTML;
+}
+
+async function exportPdfServer(btn, extraCss, outName){
+  const origLabel = btn.textContent;
+  btn.textContent = "Rendering…"; btn.disabled = true;
+  // Must open the tab SYNCHRONOUSLY, in direct response to the click,
+  // before any `await` — iOS Safari's popup blocker allows window.open()
+  // called straight from a click handler, but blocks it once it happens
+  // after an async gap (even a single await), which the fetch below is.
+  const newTab = window.open("", "_blank");
+  try{
+    // Build per-page export HTML: each real `.page-box` becomes the
+    // containing block for its OWN `.page-imglayer` populated with exactly
+    // the overlay photos that fall on that page (by real measured Y,
+    // against the REAL page-box boundaries already built in render() — see
+    // buildExportHtml()). Since every `.page-box` is a single atomic,
+    // non-fragmenting box (break-inside:avoid, fixed height, fits by
+    // construction), the absolutely-positioned image layer inside it can
+    // no longer hit the old "containing block gets fragmented across 2
+    // physical pages, overlay vanishes entirely" WeasyPrint bug — there is
+    // structurally nothing left for WeasyPrint to fragment it across.
+    const canvasHtml = buildExportHtml();
+    const cssHref = document.querySelector('link[href*="app.css"]').href;
+    const cssText = await (await fetch(cssHref)).text();
+    // Reuse the exact same print CSS the live on-screen guides and the
+    // native Print button use (updatePagePrintCss) — one source of truth
+    // for pagination/bleed logic instead of two copies that can drift.
+    // It's wrapped in `@media print {...}` so it doesn't affect the
+    // live on-screen editor view, but that wrapper measurably breaks
+    // WeasyPrint's percentage-height resolution for the cover (reduces
+    // fill from 100% to ~94.5%, verified by testing with/without it) —
+    // and WeasyPrint's media type is already 'print' by default, so the
+    // wrapper is redundant for export. Strip it: @media print { X } -> X
+    let printCss = document.getElementById("pagePrintStyle").textContent;
+    printCss = printCss.replace(/@media\s+print\s*\{/, "").replace(/\}\s*$/, "");
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
+      <style>${cssText}</style>
+      <style>${printCss}</style>
+      <style>body{margin:0;} .canvas{display:block !important;gap:0 !important;} .page-box{box-shadow:none !important;margin:0 auto !important;}</style>
+      <style>${extraCss || ""}</style>
+      </head><body>${canvasHtml}</body></html>`;
+    const resp = await fetch("/export-pdf", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ html, base_url: location.href })
+    });
+    if(!resp.ok){ throw new Error(await resp.text()); }
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    if(newTab && !newTab.closed){
+      newTab.location.href = url;
+    } else {
+      // Popup was blocked anyway (or the browser doesn't support it) —
+      // fall back to a plain download so the export still completes.
+      const a = document.createElement("a");
+      a.href = url; a.download = outName; a.click();
+    }
+  } catch(err){
+    if(newTab && !newTab.closed) newTab.close();
+    showToast("PDF export failed: " + err.message, true);
+  } finally {
+    btn.textContent = origLabel; btn.disabled = false;
+  }
+}
 
 /* =========================================================
    DESIGN APPLICATION (live style updates without full re-render)
@@ -701,18 +1398,26 @@ function applyDesign(){
       : d.heroBg);
 
   canvas.style.setProperty("--accent", d.accentColor);
-  canvas.style.background = d.pageBg;
+  // Also set on #imglayer (a SIBLING of #canvas, not a descendant) so
+  // on-photo captions — which live there, not inside #canvas — can use the
+  // same accent color. Duplicated rather than moved up to a shared parent
+  // because PDF export snapshots only #canvas's own outerHTML, which would
+  // silently lose the variable if it only lived on an ancestor.
+  const imglayerEl = document.getElementById("imglayer");
+  if(imglayerEl) imglayerEl.style.setProperty("--accent", d.accentColor);
+  // canvas (#canvas) is now the PAGES ROOT, a flex column of real .page-box
+  // children — page background/width/content-col are CSS custom props set
+  // in render() (they inherit down to every .page-box) rather than styles
+  // applied directly to #canvas itself, which is no longer page-shaped.
   canvas.style.fontFamily = d.bodyFont;
+  canvas.style.setProperty("--body-size", (d.bodySize||15) + "px");
+  canvas.style.setProperty("--body-align", d.bodyAlign || "left");
   const size = PAGE_SIZES[d.pageSize] || PAGE_SIZES.letter;
   const printablePx = Math.round((size.w - PAGE_MARGIN_IN * 2) * DPI);
-  canvas.style.width = printablePx + "px";
   canvas.style.setProperty("--content-col", Math.min(d.contentWidth, printablePx - 60) + "px");
 
-  // Full cover page: size it to exactly one printable page (same margins as
-  // every other page) so it reliably fills page 1 without any special-cased
-  // print CSS — far more robust than trying to bleed past the page margin,
-  // which caused Chrome's print engine to intermittently ignore the forced
-  // page break that separates the cover from the pattern content.
+  // Full cover page: hero fills the fixed-height cover page-box exactly
+  // (page-box height is set via the --page-h custom prop in render()).
   if(d.heroMode === "cover"){
     const printableHeightPx = Math.round((size.h - PAGE_MARGIN_IN * 2) * DPI);
     hero.style.minHeight = printableHeightPx + "px";
@@ -722,6 +1427,9 @@ function applyDesign(){
 
   const infoWrap = document.getElementById("infoWrap");
   if(infoWrap){ infoWrap.className = "info-wrap style-" + d.boxStyle; infoWrap.style.background = d.infoCardBg; }
+
+  const overviewGrid = document.getElementById("overviewGrid");
+  if(overviewGrid){ overviewGrid.className = "overview-grid info-wrap style-" + d.boxStyle; overviewGrid.style.background = ""; }
 
 
   document.querySelectorAll(".content-block").forEach(b => {
@@ -748,53 +1456,33 @@ function updatePagePrintCss(){
   const cssName = sizeNameMap[state.design.pageSize] || "letter";
   const size = PAGE_SIZES[state.design.pageSize] || PAGE_SIZES.letter;
   const m = PAGE_MARGIN_IN;
-  // Uniform, standards-based approach (same for every page, not just the
-  // cover): @page margin is ALWAYS 0, so there's no browser-reserved margin
-  // for anything to get clipped by or fight against. All real spacing comes
-  // from .canvas's own padding instead, which CSS re-applies at every page
-  // break automatically (per the CSS Fragmentation spec) — no special-casing
-  // needed between page 1 and page 2+. A full cover page escapes that
-  // padding via a plain negative margin on its wrapper, which is safe here
-  // specifically because @page itself reserves nothing to clip it against
-  // (this is what was fragile before: zeroing margin only on page 1 while
-  // every other page kept it created exactly the inconsistency that caused
-  // Chrome to intermittently drop the forced page-break).
-  const isCover = state.design.heroMode === "cover";
+  // Real discrete-page architecture: every `.page-box` built by render() is
+  // ALREADY a single, non-fragmenting, fixed-height box in the live editor
+  // DOM (overflow:hidden, real measured content that fits by construction —
+  // see the pagination pass in render()). Print/export CSS just needs to
+  // turn each page-box into one real printed page: break-after:page between
+  // them, full paper size, and zero page padding for the cover (full bleed)
+  // vs. the standard margin-as-padding for every other page. Because each
+  // page-box is a single atomic box that never itself gets fragmented by the
+  // print engine, the absolutely-positioned per-page image layer inside it
+  // (see buildExportHtml()) structurally cannot hit the old
+  // containing-block-fragmentation bug — there's nothing left to fragment.
   tag.textContent = `
     @page { size: ${cssName}; margin: 0; }
     @media print {
       body { margin: 0 !important; }
-      /* @page margin is ALWAYS 0 (no browser-reserved margin anywhere), so
-         there is NOTHING to clip the cover's bleed — it can reach every
-         physical edge with zero compromise. Horizontal spacing comes from
-         .canvas's own left/right padding (safe: horizontal padding is never
-         affected by page fragmentation, only vertical is). Vertical spacing
-         after the cover comes from a real spacer DIV in the actual document
-         flow (not CSS page-margin machinery) — a literal, fixed-height
-         element that physically pushes the rest of the content down,
-         immune to every page-margin/fragmentation quirk since it isn't
-         relying on any "repeat per page" mechanism at all. Two prior
-         attempts broke things worse: @page margin:0 on page-1-only caused
-         Chrome to intermittently drop the forced page break (inconsistent
-         margin created the instability), and box-decoration-break:clone on
-         .canvas made WeasyPrint silently truncate the whole document to a
-         single page. */
-      .canvas { padding: 0 ${m}in !important; box-sizing: border-box !important; width: ${size.w}in !important; }
-      ${isCover ? `
-      .cover-page-wrap { margin: 0 -${m}in !important; width: calc(100% + ${m*2}in) !important; height: ${size.h}in !important; break-after: page !important; }
-      .cover-page-wrap .hero.hero-cover { min-height: 100% !important; height: 100% !important; }
-      .page-margin-spacer { display: block !important; height: ${m}in !important; }
-      ` : ""}
-      /* Overview page: no forced min-height/break-before/break-after on the
-         box itself (that combination reliably produced a mysterious extra
-         blank page in WeasyPrint, even after matching the cover's exact
-         full-page-height formula — tried and ruled out). Instead, reuse the
-         already-proven zero-footprint break marker pattern (same mechanism
-         as manually-inserted page breaks): a silent marker before it forces
-         the overview onto its own fresh page, one after it forces whatever
-         comes next onto the next page, and the overview box itself is left
-         to size naturally to its own content — simpler and avoids the bug. */
-      .page-break-silent { display: block !important; break-after: page !important; height: 0 !important; margin: 0 !important; padding: 0 !important; border: none !important; }
+      .canvas{ display:block !important; gap:0 !important; }
+      .page-box{
+        width: ${size.w}in !important; height: ${size.h}in !important;
+        box-sizing: border-box !important; box-shadow:none !important;
+        margin: 0 auto !important; overflow: hidden !important;
+        break-after: page !important; break-inside: avoid !important;
+        padding: ${m}in !important;
+      }
+      .page-box:last-child{ break-after: auto !important; }
+      .page-box.page-box-cover{ padding: 0 !important; }
+      .page-box.page-box-cover .hero.hero-cover{ min-height: 100% !important; height: 100% !important; }
+      .page-number-tag{ display:none !important; }
       /* WeasyPrint's CSS Grid support is incomplete for grid-template-columns:
          repeat(auto-fit, minmax(...)) — the info boxes collapse to a single
          column there even though Chrome renders the intended multi-column
@@ -816,72 +1504,170 @@ function updatePagePrintCss(){
 }
 
 /* =========================================================
-   RENDER (full structural rebuild)
+   RENDER — real discrete-page architecture.
+
+   Each physical page is a real, fixed-dimension DOM element (`.page-box`,
+   sized to the exact US-Letter/A4/Legal printable area at the app's
+   existing px-per-inch convention) instead of one unbounded-height
+   `#canvas`. Cover (heroMode:"cover") is always page 1; the full-page
+   overview (overviewMode:"full") is always page 2 when present. Every
+   other content block flows into `.page-box.page-box-content` elements
+   built by `paginateContent()` below, which measures REAL rendered
+   element positions against the REAL fixed page-box height it just built
+   (ground truth, not a guess about what WeasyPrint will later do) and
+   pushes anything that would land within ~30px of the bottom margin onto
+   a fresh page instead. #canvas is now the PAGES ROOT (a flex column of
+   page-box children), not a page itself — see the cables-and-crochet-ops
+   skill for the full rationale (kept `state.content.blocks` as the flat
+   source of truth rather than nesting blocks inside pages, specifically
+   so the ~40 existing `data-idx`-based block references didn't all need
+   touching).
    ========================================================= */
 function render(){
+  // Clicking a button (align controls especially, since EVERY click calls
+  // this function to rebuild the whole canvas) gives that button real
+  // keyboard focus in a real browser click (CDP-synthesized clicks don't
+  // reproduce this, which is why this bug never showed up in automated
+  // testing here) — then the full DOM rebuild below destroys that now-
+  // focused element. When the currently-focused element is removed from
+  // the document, focus reverts to <body>, and some browsers treat that
+  // as "scroll to the origin of the page" — exactly the reported "entire
+  // page jumps to the top" on every align click. Explicitly saving and
+  // restoring the scroll position makes render() safe to call from ANY
+  // click handler regardless of what it does to focus, not just a patch
+  // for align specifically.
+  const savedScrollX = window.scrollX, savedScrollY = window.scrollY;
   const c = state.content;
-  const canvas = document.getElementById("canvas");
+  const canvas = document.getElementById("canvas"); // pages ROOT now, not a single page
   const isCover = state.design.heroMode === "cover";
+  const d = state.design;
 
-  const coverPhotosHtml = isCover ? `
-    <div class="cover-photos-wrap">
-      <div class="gallery-dropzone cover-add-photo" data-cover="1">+ Add photo (drag it anywhere once added)</div>
-    </div>` : "";
+  const size = PAGE_SIZES[d.pageSize] || PAGE_SIZES.letter;
+  const printablePx = Math.round((size.w - PAGE_MARGIN_IN * 2) * DPI);
+  const pageHeightPx = Math.round((size.h - PAGE_MARGIN_IN * 2) * DPI);
+  canvas.style.setProperty("--page-w", printablePx + "px");
+  canvas.style.setProperty("--page-h", pageHeightPx + "px");
+  canvas.style.setProperty("--page-bg", d.pageBg);
+  canvas.style.setProperty("--page-pad", PAGE_INNER_PAD_PX + "px");
 
   const heroInner = `<div class="hero ${isCover ? "hero-cover" : ""}" id="heroBlock">
     <h1 id="titleEl" contenteditable="true" data-bind="content.title">${escapeHtml(c.title)}</h1>
     <p class="byline" id="bylineEl" contenteditable="true" data-bind="content.byline">${escapeHtml(c.byline)}</p>
-    ${coverPhotosHtml}
   </div>`;
 
-  // In "full cover page" mode, the element that forces the page break AND the
-  // element that needs to be sized to the full page are one and the same
-  // (this wrapper) — not two separate elements. Chrome's print fragmentation
-  // engine was found to silently truncate a min-height box's actual rendered
-  // height whenever a *separate* forced-break marker immediately follows it;
-  // consolidating both responsibilities onto one element avoids that.
-  let html = isCover
-    ? `<div class="cover-page-wrap" id="coverPageWrap">${heroInner}</div><div class="page-margin-spacer" aria-hidden="true"></div>`
-    : heroInner;
-
-  if(state.design.overviewMode === "full"){
-    html += `<div class="page-break-silent" aria-hidden="true"></div><div class="overview-page-wrap" id="overviewPageWrap">
-      <h1 class="overview-title style-${state.design.overviewTitleStyle}">Overview</h1>
-      <div class="overview-grid">
-        ${c.info.map((item, i) => `
-        <div class="overview-card" data-idx="${i}">
-          <button class="rm" data-action="rm-info" data-idx="${i}">✕</button>
-          <label class="overview-card-label" contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
-          <div class="overview-card-value" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
-        </div>`).join("")}
-      </div>
-      <div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>
-    </div><div class="page-break-silent" id="overviewAfterMarker" aria-hidden="true"></div>`;
-  } else {
-    html += `<div class="info-wrap" id="infoWrap">`;
-    c.info.forEach((item, i) => {
-      html += `<div class="info-item" data-idx="${i}">
+  const overviewHtml = `<h1 class="overview-title style-${d.overviewTitleStyle}">Overview</h1>
+    <div class="overview-grid info-wrap" id="overviewGrid">
+      ${c.info.map((item, i) => `
+      <div class="overview-card info-item" data-idx="${i}">
         <button class="rm" data-action="rm-info" data-idx="${i}">✕</button>
-        <label contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
-        <div class="val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
-      </div>`;
-    });
-    html += `</div><div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
-  }
+        <label class="overview-card-label" contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
+        <div class="overview-card-value val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
+      </div>`).join("")}
+    </div>
+    <div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
 
+  const infoWrapHtml = `<div class="info-wrap" id="infoWrap">
+    ${c.info.map((item, i) => `
+    <div class="info-item" data-idx="${i}">
+      <button class="rm" data-action="rm-info" data-idx="${i}">✕</button>
+      <label contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
+      <div class="val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
+    </div>`).join("")}
+    </div><div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
+
+  // Build one HTML chunk per content block (UNCHANGED templates from the
+  // old single-flat-string render — just collected per-chunk instead of
+  // concatenated, so the pagination pass below can measure+place each one
+  // individually). `forceBreakAfter` marks a manual page-break block.
+  const blockChunks = [];
   c.blocks.forEach((blk, i) => {
+    let html = ""; // shadows nothing outside this closure — safe per-iteration buffer
     if(blk.type === "pagebreak"){
       html += `<div class="pagebreak-marker" data-idx="${i}">
         <span>Page Break</span>
         <button class="rm-break" data-action="rm-block" data-idx="${i}">✕</button>
       </div>`;
+      blockChunks.push({html, idx:i, forceBreakAfter:true});
       return;
     }
     const tag = blk.type === "section" ? "pattern-section content-block" : "content-block";
-    const isCollapsed = collapsedBlocks.has(i);
-    const collapseBtn = `<button data-action="blk-collapse" data-idx="${i}" title="${isCollapsed ? 'Expand' : 'Collapse'}" class="collapse-btn">${isCollapsed ? '▸' : '▾'}</button>`;
+    // Sections can never end up stuck collapsed with no way to un-collapse
+    // them now that both the button AND the tag-click toggle are disabled
+    // for this type (see collapseBtn below) — forcing this to false here
+    // also covers any pattern saved before this change with a section that
+    // was already collapsed.
+    const isCollapsed = blk.type === "section" ? false : collapsedBlocks.has(i);
+    // Per explicit request, Pattern Sections specifically don't get a
+    // collapse button (still used on every other block type — Text,
+    // Gallery, Chart, Table, Abbreviations, TOC). Collapsing isn't useful
+    // for the thing people are actively reading/editing step-by-step, and
+    // it was one more control cluttering the block-controls row for the
+    // most common content type in the whole document.
+    const collapseBtn = blk.type === "section" ? "" : `<button data-action="blk-collapse" data-idx="${i}" title="${isCollapsed ? 'Expand' : 'Collapse'}" class="collapse-btn">${isCollapsed ? '▸' : '▾'}</button>`;
+    if(blk.type === "toc"){
+      // Auto-lists every OTHER block with a real heading (section/text —
+      // gallery/chart headings are usually just "Photos"/"Chart" and add
+      // noise) as a jump link. `target-counter(attr(href), page)` is a
+      // real WeasyPrint/print-CSS feature (see app.css) that fills in the
+      // printed page number for each link with NO page-layout math needed
+      // here — it reads whatever page the linked block's own `id="block-…"`
+      // anchor actually landed on after pagination.
+      const entries = c.blocks.filter(o => o.id !== blk.id && (o.type === "section" || o.type === "text" || o.type === "abbrev") && o.heading && o.heading.trim());
+      html += `<div class="${tag} toc-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
+        <span class="block-tag type-toc" data-action="blk-collapse" data-idx="${i}">Table of Contents</span>
+        <div class="block-controls">
+          ${collapseBtn}
+          <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
+          <button data-action="blk-down" data-idx="${i}" title="Move down">↓</button>
+          <button data-action="blk-rm" data-idx="${i}" title="Delete">✕</button>
+        </div>
+        <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
+        <div class="block-inner">
+          ${entries.length === 0 ? '<p class="toc-empty">Add pattern sections or text blocks below and they\'ll show up here automatically.</p>' : `
+          <ol class="toc-list">
+            ${entries.map(o => `<li><a class="toc-link" href="#block-${o.id}">${escapeHtml(o.heading)}</a></li>`).join("")}
+          </ol>`}
+        </div>
+      </div>`;
+      blockChunks.push({html, idx:i});
+      return;
+    }
+    if(blk.type === "abbrev"){
+      const items = blk.items || [];
+      const cols = blk.columns || 2;
+      html += `<div class="${tag} abbrev-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
+        <span class="block-tag type-abbrev" data-action="blk-collapse" data-idx="${i}">Abbreviations</span>
+        <div class="block-controls">
+          ${collapseBtn}
+          <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
+          <button data-action="blk-down" data-idx="${i}" title="Move down">↓</button>
+          <button data-action="blk-rm" data-idx="${i}" title="Delete">✕</button>
+        </div>
+        <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
+        <div class="block-inner">
+          <div class="abbrev-toolbar">
+            <div class="abbrev-col-picker">
+              ${[1,2,3].map(n => `<button class="abbrev-col-btn${cols===n?' active':''}" data-action="abbrev-cols" data-idx="${i}" data-cols="${n}" title="${n} column${n>1?'s':''}">${n}</button>`).join("")}
+            </div>
+            <button class="btn small" data-action="abbrev-pick" data-idx="${i}">+ Add from standard list</button>
+            <button class="btn small" data-action="abbrev-add-row" data-idx="${i}">+ Add custom</button>
+          </div>
+          <div class="abbrev-grid" style="columns:${cols};">
+            ${items.length === 0 ? '<p class="toc-empty">Add abbreviations from the standard list or type your own.</p>' : items.map((it, j) => `
+            <div class="abbrev-row" data-idx="${i}" data-j="${j}">
+              <span class="abbrev-term" contenteditable="true" data-bind="content.blocks.${i}.items.${j}.abbr">${escapeHtml(it.abbr)}</span>
+              <span class="abbrev-sep">—</span>
+              <span class="abbrev-def" contenteditable="true" data-bind="content.blocks.${i}.items.${j}.def">${escapeHtml(it.def)}</span>
+              <button class="abbrev-rm" data-action="abbrev-rm" data-idx="${i}" data-j="${j}" title="Remove">✕</button>
+            </div>`).join("")}
+          </div>
+        </div>
+      </div>`;
+      blockChunks.push({html, idx:i});
+      return;
+    }
     if(blk.type === "gallery"){
-      html += `<div class="${tag} gallery-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}">
+      html += `<div class="${tag} gallery-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
         <span class="block-tag type-gallery" data-action="blk-collapse" data-idx="${i}">Photo Block</span>
         <div class="block-controls">
           ${collapseBtn}
@@ -901,10 +1687,46 @@ function render(){
           </div>
         </div>
       </div>`;
+      blockChunks.push({html, idx:i});
+      return;
+    }
+    if(blk.type === "table"){
+      const rows = blk.rows || [];
+      html += `<div class="${tag} steps-table-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
+        <span class="block-tag type-table" data-action="blk-collapse" data-idx="${i}">Step-by-Step Table</span>
+        <div class="block-controls">
+          ${collapseBtn}
+          <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
+          <button data-action="blk-down" data-idx="${i}" title="Move down">↓</button>
+          <button data-action="blk-rm" data-idx="${i}" title="Delete">✕</button>
+        </div>
+        <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
+        <div class="block-inner">
+          <div class="steps-table">
+            ${rows.map((row, j) => `
+            <div class="steps-row" data-idx="${i}" data-j="${j}">
+              <div class="steps-num">${j + 1}</div>
+              <div class="steps-text" contenteditable="true" data-placeholder="Describe this step" data-bind="content.blocks.${i}.rows.${j}.text">${escapeHtml(row.text || "")}</div>
+              <div class="steps-photo-cell">
+                ${row.image
+                  ? `<div class="steps-photo-wrap">
+                      <img src="${row.image}">
+                      <button class="steps-photo-replace" data-action="table-photo-replace" data-idx="${i}" data-j="${j}" title="Replace photo">⟳</button>
+                      <button class="steps-photo-remove" data-action="table-photo-remove" data-idx="${i}" data-j="${j}" title="Remove photo">✕</button>
+                    </div>`
+                  : `<div class="steps-photo-dropzone" data-action="table-photo-add" data-idx="${i}" data-j="${j}">+ Photo</div>`}
+              </div>
+              <button class="steps-row-rm" data-action="table-row-rm" data-idx="${i}" data-j="${j}" title="Remove this step">✕</button>
+            </div>`).join("")}
+          </div>
+          <button class="btn small" data-action="table-row-add" data-idx="${i}">+ Add step</button>
+        </div>
+      </div>`;
+      blockChunks.push({html, idx:i});
       return;
     }
     if(blk.type === "chart"){
-      html += `<div class="${tag} chart-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}">
+      html += `<div class="${tag} chart-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
         <span class="block-tag type-chart" data-action="blk-collapse" data-idx="${i}">Chart</span>
         <div class="block-controls">
           ${collapseBtn}
@@ -915,34 +1737,48 @@ function render(){
         <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
         <div class="block-inner">
           ${blk.image ? `
-            <div class="chart-image-wrap">
+            <div class="chart-align-row">
+              <button data-chart-align="left" data-blk="${i}" class="${(blk.chartAlign||'center')==='left'?'active':''}" title="Align left">⬅</button>
+              <button data-chart-align="center" data-blk="${i}" class="${(blk.chartAlign||'center')==='center'?'active':''}" title="Center">⬌</button>
+              <button data-chart-align="right" data-blk="${i}" class="${(blk.chartAlign||'center')==='right'?'active':''}" title="Align right">➡</button>
+            </div>
+            <div class="chart-image-wrap align-${blk.chartAlign||'center'}" style="width:${blk.chartWidth || 60}%;">
               <img src="${blk.image}">
               <button class="chart-replace" data-blk="${i}" title="Replace image">⟳ Replace</button>
               <button class="chart-remove" data-blk="${i}" title="Remove image">✕</button>
+              <div class="chart-resize-handle" data-blk="${i}" title="Drag to resize"></div>
             </div>` : `<div class="gallery-dropzone chart-dropzone" data-chart="${i}">+ Upload chart image</div>`}
           <div class="chart-caption" contenteditable="true" data-bind="content.blocks.${i}.caption">${escapeHtml(blk.caption || "Chart caption / key…")}</div>
         </div>
       </div>`;
+      blockChunks.push({html, idx:i});
       return;
     }
     const inlineImgs = (state.images || []).filter(img => img.mode === "inline" && img.anchorId === blk.id);
     const inlineHtml = inlineImgs.map(img => `
-      <div class="inline-img-wrap shape-${img.shape} float-${img.float}" data-id="${img.id}" style="width:${img.w}px;transform:rotate(${img.rotation||0}deg);">
+      <div class="inline-img-wrap shape-${img.shape} frame-${img.frame || "none"} float-${img.float}${img.transparentBg ? " bg-transparent" : ""}" data-id="${img.id}" style="width:${img.w}px;transform:rotate(${img.rotation||0}deg);">
         <div class="inline-img-toolbar">
+          <button data-inline-act="edit" data-id="${img.id}" class="ib-edit" title="Open full photo editor">Edit</button>
           <button data-inline-act="rot90" data-id="${img.id}" title="Rotate 90°">⟳90°</button>
-          <button data-inline-act="rmbg" data-id="${img.id}" title="Remove background (AI, local — first use downloads a one-time model)">✂️</button>
-          <button data-inline-act="flip" data-id="${img.id}" title="Move to other side">⇄</button>
+          <button data-inline-act="rmbg" data-id="${img.id}" title="Remove background">✂️</button>
+          <button data-inline-act="align-left" data-id="${img.id}" title="Align left" class="${(img.float==='left'||!img.float)?'active':''}">⬅</button>
+          <button data-inline-act="align-center" data-id="${img.id}" title="Center (full width, text stops wrapping)" class="${img.float==='center'?'active':''}">⬌</button>
+          <button data-inline-act="align-right" data-id="${img.id}" title="Align right" class="${img.float==='right'?'active':''}">➡</button>
           <button data-inline-act="free" data-id="${img.id}" title="Pop out — drag it anywhere">🧷</button>
           <button data-inline-act="del" data-id="${img.id}" title="Delete">✕</button>
         </div>
-        <img src="${img.src}">
+        <div class="inline-photo-clip">
+          <img src="${img.src}" style="object-position:${img.focalX ?? 50}% ${img.focalY ?? 50}%;transform:scale(${img.focalZoom || 1});transform-origin:${img.focalX ?? 50}% ${img.focalY ?? 50}%;">
+        </div>
         <div class="inline-resize-handle" data-id="${img.id}" title="Drag to resize — text reflows live"></div>
       </div>`).join("");
-    html += `<div class="${tag}${isCollapsed ? ' collapsed' : ''}" data-idx="${i}">
-      <span class="block-tag type-${blk.type}" data-action="blk-collapse" data-idx="${i}">${blk.type === "section" ? "Pattern Section" : "Text Block"}</span>
+    html += `<div class="${tag}${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
+      <span class="block-tag type-${blk.type}"${blk.type === "section" ? "" : ` data-action="blk-collapse" data-idx="${i}"`}>${blk.type === "section" ? "Pattern Section" : "Text Block"}</span>
       <div class="block-controls">
         ${collapseBtn}
         <button data-action="blk-photo" data-idx="${i}" title="Add progress photo">🖼️</button>
+        ${blk.type === "section" && state.design.craft !== "knitting" ? `<button data-action="blk-stitchcount" data-idx="${i}" title="Add a stitch-count tag to the end of this section">🪝</button>` : ""}
+        <button data-action="blk-style" data-idx="${i}" title="Edit text style — size, font, color, lists">Edit</button>
         <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
         <button data-action="blk-down" data-idx="${i}" title="Move down">↓</button>
         <button data-action="blk-rm" data-idx="${i}" title="Delete">✕</button>
@@ -950,13 +1786,14 @@ function render(){
       <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
       <div class="block-inner">
         ${inlineHtml}
-        <div class="body-text" contenteditable="true" data-bind="content.blocks.${i}.body">${escapeHtml(blk.body)}</div>
+        <div class="body-text" contenteditable="true" data-bind="content.blocks.${i}.body" data-placeholder="${escapeHtml(sectionBodyPlaceholder(blk.heading))}" style="${blockStyleInline(blk)}">${escapeHtml(blk.body).replace(/\[(\d+)\s*sts?\]/gi, '<span class="stitch-badge">[$1 sts]</span>')}</div>
       </div>
     </div>`;
+    blockChunks.push({html, idx:i});
   });
-  html += `<div class="add-block-row"><button class="btn" id="addBlockBtn">+ Add pattern section</button></div>`;
 
-  html += `<div class="footer">
+  const addBlockBtnHtml = `<div class="add-block-row"><button class="btn" id="addBlockBtn">+ Add pattern section</button></div>`;
+  const footerHtml = `<div class="footer">
     <div class="thanks" contenteditable="true" data-bind="content.footer.thanks">${escapeHtml(c.footer.thanks)}</div>
     <div class="msg" contenteditable="true" data-bind="content.footer.msg">${escapeHtml(c.footer.msg)}</div>
     <div class="links" id="linksRow">
@@ -966,10 +1803,145 @@ function render(){
     <div class="email" contenteditable="true" data-bind="content.footer.email">${c.footer.email ? "✉ " + escapeHtml(c.footer.email) : "✉ (click to add contact email)"}</div>
   </div>`;
 
-  canvas.innerHTML = html;
+  // ---- build real discrete page-box DOM elements ----
+  canvas.innerHTML = "";
+  const pages = [];
+  function newPage(kind){
+    const box = document.createElement("div");
+    box.className = "page-box page-box-" + kind;
+    canvas.appendChild(box);
+    const rec = {kind, el: box};
+    pages.push(rec);
+    return rec;
+  }
+  function appendNode(pageRec, htmlStr){
+    const tmp = document.createElement("div");
+    tmp.innerHTML = htmlStr;
+    const node = tmp.firstElementChild;
+    if(node) pageRec.el.appendChild(node);
+    return node;
+  }
+
+  // Page 1: cover (forced), full-bleed — edge-to-edge via zero page padding
+  // (see .page-box-cover in app.css), sized to exactly one page.
+  if(isCover){
+    const coverPage = newPage("cover");
+    appendNode(coverPage, heroInner);
+  }
+
+  // Page 2 (or whichever position it occupies when there's no cover):
+  // full-page overview, forced onto its own page, never sharing a page
+  // with anything else.
+  if(d.overviewMode === "full"){
+    const overviewPage = newPage("overview");
+    appendNode(overviewPage, `<div class="overview-page-wrap" id="overviewPageWrap">${overviewHtml}</div>`);
+  }
+
+  // Remaining flowing content: hero+info (only when NOT already consumed
+  // by a forced cover/full-overview page above), then every content block
+  // in order, then the add-block button and footer. Flows across as many
+  // `.page-box.page-box-content` pages as actually needed, decided by REAL
+  // measurement below (ground truth against the fixed page-box height we
+  // just built), not a prediction of a different renderer's behavior.
+  const flowChunks = [];
+  if(!isCover) flowChunks.push({html: heroInner});
+  if(d.overviewMode !== "full") flowChunks.push({html: infoWrapHtml});
+  blockChunks.forEach(bc => flowChunks.push(bc));
+  flowChunks.push({html: addBlockBtnHtml});
+  flowChunks.push({html: footerHtml});
+
+  const BOTTOM_CLEARANCE_PX = PAGE_INNER_PAD_PX; // user's explicit "30px of white space or push to next page"
+  let currentPage = newPage("content");
+  flowChunks.forEach(chunk => {
+    const node = appendNode(currentPage, chunk.html);
+    if(!node) return;
+    const isFirstOnPage = currentPage.el.children.length === 1;
+    if(!isFirstOnPage){
+      const pageBottomLimit = currentPage.el.getBoundingClientRect().bottom - BOTTOM_CLEARANCE_PX;
+      const nodeBottom = node.getBoundingClientRect().bottom;
+      if(nodeBottom > pageBottomLimit){
+        // Real overflow, measured against the real fixed page box — push
+        // this node (and everything after it, within this page) to a
+        // fresh page instead of letting it get cut off.
+        currentPage.el.removeChild(node);
+        currentPage = newPage("content");
+        currentPage.el.appendChild(node);
+      }
+    }
+    if(chunk.forceBreakAfter){
+      currentPage = newPage("content");
+    }
+  });
+  // Drop any trailing page left empty by a manual page-break at the very end.
+  for(let k = pages.length - 1; k >= 0; k--){
+    if(pages[k].kind === "content" && pages[k].el.children.length === 0){
+      pages[k].el.remove();
+      pages.splice(k, 1);
+    } else break;
+  }
+
+  // Cosmetic "like slides" page-number tag per page (editor-only — see the
+  // @media print override in app.css that hides it). Satisfies the user's
+  // literal ask to have each page "tagged" (cover = pg1, etc).
+  pages.forEach((p, idx) => {
+    const tagEl = document.createElement("div");
+    tagEl.className = "page-number-tag";
+    tagEl.textContent = (p.kind === "cover" ? "Cover — " : p.kind === "overview" ? "Overview — " : "") + "Page " + (idx + 1);
+    p.el.appendChild(tagEl);
+  });
+
+  // Persist the just-computed pagination as an inspectable record
+  // (state.content.pages) — always recomputed fresh here, never hand-
+  // authored; kept mainly for debugging/export and to satisfy a real
+  // top-level "pages" concept in the data model.
+  c.pages = pages.map((p, idx) => ({
+    kind: p.kind,
+    pageNumber: idx + 1,
+    blockIndices: Array.from(p.el.querySelectorAll(".content-block[data-idx], .pagebreak-marker[data-idx]")).map(e => +e.dataset.idx)
+  }));
+
   applyDesign();
   wireContentEvents();
   renderImages();
+  renderInlineCaptions();
+  // Guard against the pagination pass above measuring block heights
+  // BEFORE a just-inserted image has actually finished decoding. Every
+  // <img> gets rebuilt fresh on every render() (innerHTML = ""), and
+  // img.complete is genuinely not guaranteed true synchronously even for
+  // a cached/data: URI image per spec — so a section with a freshly
+  // attached photo or chart (the Guide wizard's photo/chart attach
+  // buttons are the most common trigger, since each one calls render()
+  // immediately after inserting the image) can get measured as shorter
+  // than it actually is, and NOT get pushed to the next page even though
+  // it visually overflows once the image resolves.
+  // IMPORTANT: track attempted src values in a module-level Set, not a
+  // per-call local — render() rebuilds every <img> from scratch every
+  // time (even ones that already resolved ages ago still look "fresh" on
+  // the next render()'s first synchronous check), so without this a
+  // permanently broken image URL (404, bad src) would re-trigger its
+  // 'error' handler -> render() -> recreate the same broken <img> -> fire
+  // 'error' again, forever. Attempting each distinct src exactly once is
+  // enough: a real successful load is cached by the browser, so a
+  // recreated <img> with the same src reads complete=true immediately on
+  // every subsequent render(), and a permanently-broken one simply never
+  // gets retried again after its first (harmless) failure.
+  document.querySelectorAll("#canvas img").forEach(imgEl => {
+    if(imgEl.complete || pendingImageLoads.has(imgEl.src)) return;
+    pendingImageLoads.add(imgEl.src);
+    const reflow = () => render();
+    imgEl.addEventListener("load", reflow, { once: true });
+    imgEl.addEventListener("error", reflow, { once: true });
+  });
+  // Restore scroll position synchronously (see the comment at the top of
+  // this function) — a focus-loss-triggered scroll reset from the DOM
+  // rebuild above gets immediately corrected here, in the same tick.
+  // Deliberately NOT also deferring a check to the next animation frame:
+  // render() fires on every keystroke (via the [data-bind] input listener
+  // below), so a deferred restore could fight a legitimate scroll the user
+  // makes in between — only the synchronous case actually needs covering.
+  if(window.scrollX !== savedScrollX || window.scrollY !== savedScrollY){
+    window.scrollTo(savedScrollX, savedScrollY);
+  }
 }
 
 function wireContentEvents(){
@@ -999,11 +1971,77 @@ function wireContentEvents(){
 
   document.querySelectorAll('[data-action="blk-rm"]').forEach(b => b.onclick = () => { state.content.blocks.splice(+b.dataset.idx,1); reflowPageBreaks(); });
   document.querySelectorAll('[data-action="rm-block"]').forEach(b => b.onclick = () => { state.content.blocks.splice(+b.dataset.idx,1); reflowPageBreaks(); });
-  document.querySelectorAll('[data-action="blk-photo"]').forEach(b => {
+  document.querySelectorAll('[data-action="blk-stitchcount"]').forEach(b => {
+    b.onclick = () => openStitchCountPicker(b, +b.dataset.idx);
+  });
+  // List formatting (bullets/numbers) moved into the per-block style panel
+  // (openBlockStylePanel, blk-style button) alongside font size/family/
+  // color — toggleListPrefix itself now lives at top-level scope since
+  // that panel function needs to call it too.
+  document.querySelectorAll('[data-action="blk-style"]').forEach(b => {
+    b.onclick = () => openBlockStylePanel(b, +b.dataset.idx);
+  });
+  document.querySelectorAll('[data-action="abbrev-cols"]').forEach(b => {
     b.onclick = () => {
-      const blkIdx = +b.dataset.idx;
-      const blk = state.content.blocks[blkIdx];
+      const blk = state.content.blocks[+b.dataset.idx];
       if(!blk) return;
+      blk.columns = +b.dataset.cols;
+      render(); markDirty();
+    };
+  });
+  document.querySelectorAll('[data-action="abbrev-add-row"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      if(!blk) return;
+      if(!blk.items) blk.items = [];
+      blk.items.push({abbr:"", def:""});
+      render(); markDirty();
+      const row = document.querySelector(`.abbrev-row[data-idx="${b.dataset.idx}"][data-j="${blk.items.length-1}"] .abbrev-term`);
+      if(row) row.focus();
+    };
+  });
+  document.querySelectorAll('[data-action="abbrev-rm"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      if(!blk || !blk.items) return;
+      blk.items.splice(+b.dataset.j, 1);
+      render(); markDirty();
+    };
+  });
+  document.querySelectorAll('[data-action="abbrev-pick"]').forEach(b => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      openAbbrevPicker(b, +b.dataset.idx);
+    };
+  });
+  // Step-by-step Table block: add/remove rows, add/replace/remove each
+  // row's optional photo. Row text itself is handled by the normal
+  // [data-bind] contenteditable wiring elsewhere — only the row/photo
+  // structural actions need their own handlers here.
+  document.querySelectorAll('[data-action="table-row-add"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      if(!blk) return;
+      if(!blk.rows) blk.rows = [];
+      blk.rows.push({text:"", image:null});
+      render(); markDirty(); reflowPageBreaks();
+      const row = document.querySelector(`.steps-row[data-idx="${b.dataset.idx}"][data-j="${blk.rows.length-1}"] .steps-text`);
+      if(row) row.focus();
+    };
+  });
+  document.querySelectorAll('[data-action="table-row-rm"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      if(!blk || !blk.rows) return;
+      blk.rows.splice(+b.dataset.j, 1);
+      render(); markDirty(); reflowPageBreaks();
+    };
+  });
+  document.querySelectorAll('[data-action="table-photo-add"], [data-action="table-photo-replace"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      const row = blk && blk.rows && blk.rows[+b.dataset.j];
+      if(!row) return;
       const input = document.createElement("input");
       input.type = "file"; input.accept = "image/*";
       input.onchange = () => {
@@ -1011,16 +2049,31 @@ function wireContentEvents(){
         if(!file) return;
         const reader = new FileReader();
         reader.onload = () => {
-          if(!state.images) state.images = [];
-          state.images.push({
-            id: mkId(), src: reader.result, caption:"", mode:"inline",
-            anchorId: blk.id, float:"right", w: 180, rotation: 0, shape:"rounded",
-            z: state.images.length + 1
-          });
-          reflowPageBreaks();
+          row.image = reader.result;
+          render(); markDirty(); reflowPageBreaks();
         };
         reader.readAsDataURL(file);
       };
+      input.click();
+    };
+  });
+  document.querySelectorAll('[data-action="table-photo-remove"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      const row = blk && blk.rows && blk.rows[+b.dataset.j];
+      if(!row) return;
+      row.image = null;
+      render(); markDirty(); reflowPageBreaks();
+    };
+  });
+  document.querySelectorAll('[data-action="blk-photo"]').forEach(b => {
+    b.onclick = () => {
+      const blkIdx = +b.dataset.idx;
+      const blk = state.content.blocks[blkIdx];
+      if(!blk) return;
+      const input = document.createElement("input");
+      input.type = "file"; input.accept = "image/*";
+      input.onchange = () => attachInlinePhoto(blk, input.files[0]);
       input.click();
     };
   });
@@ -1050,56 +2103,15 @@ function wireContentEvents(){
       reader.readAsDataURL(file);
     });
   }
-  function addFilesToCover(files){
-    [...files].forEach((file, i) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        // Preload+decode the actual image data before the first paint —
-        // without this, the overlay box can render one frame before the
-        // <img> has finished decoding, which can visually look like the
-        // photo is clipped/misplaced until something (e.g. the shape-cycle
-        // button) forces a fresh re-render. Waiting for decode() removes
-        // that race entirely so the very first paint is already correct.
-        const preload = new Image();
-        preload.onload = () => {
-          if(!state.images) state.images = [];
-          state.images.push({
-            id: mkId(), src: reader.result, caption:"", mode:"overlay",
-            x: 80 + i*30, y: 160 + i*30, w: 180, rotation: Math.round(Math.random()*10-5),
-            shape:"polaroid", z: state.images.length + 1
-          });
-          render(); markDirty();
-        };
-        preload.onerror = () => {
-          // Fall back to the old behavior rather than silently dropping
-          // the upload if decode somehow fails.
-          if(!state.images) state.images = [];
-          state.images.push({
-            id: mkId(), src: reader.result, caption:"", mode:"overlay",
-            x: 80 + i*30, y: 160 + i*30, w: 180, rotation: Math.round(Math.random()*10-5),
-            shape:"polaroid", z: state.images.length + 1
-          });
-          render(); markDirty();
-        };
-        preload.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-    });
-  }
   function setChartImage(blkIdx, file){
-    const blk = state.content.blocks[blkIdx];
-    if(!blk || blk.type !== "chart" || !file) return;
-    const reader = new FileReader();
-    reader.onload = () => { blk.image = reader.result; reflowPageBreaks(); };
-    reader.readAsDataURL(file);
+    setChartImageGlobal(blkIdx, file);
   }
   document.querySelectorAll(".gallery-dropzone:not(.chart-dropzone)").forEach(zone => {
-    const isCover = zone.dataset.cover === "1";
     const blkIdx = +zone.dataset.blk;
     zone.onclick = () => {
       const input = document.createElement("input");
       input.type = "file"; input.accept = "image/*"; input.multiple = true;
-      input.onchange = () => isCover ? addFilesToCover(input.files) : addFilesToGallery(blkIdx, input.files);
+      input.onchange = () => addFilesToGallery(blkIdx, input.files);
       input.click();
     };
     zone.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("dragover"); });
@@ -1107,10 +2119,46 @@ function wireContentEvents(){
     zone.addEventListener("drop", e => {
       e.preventDefault(); zone.classList.remove("dragover");
       if(e.dataTransfer.files.length){
-        isCover ? addFilesToCover(e.dataTransfer.files) : addFilesToGallery(blkIdx, e.dataTransfer.files);
+        addFilesToGallery(blkIdx, e.dataTransfer.files);
       }
     });
   });
+
+  // Floating "+" — fixed to the viewport (outside the document flow, stays
+  // put while scrolling); opens a small menu to add either a photo (drops
+  // wherever the user is currently scrolled to) or a new content box
+  // (text/section/gallery/chart/pagebreak, appended to the pattern like the
+  // sidebar's "+ Add" buttons do).
+  const floatingAddBtn = document.getElementById("floatingAddPhotoBtn");
+  const floatingAddMenu = document.getElementById("floatingAddMenu");
+  if(floatingAddBtn && floatingAddMenu){
+    const closeMenu = () => { floatingAddMenu.hidden = true; floatingAddBtn.classList.remove("open"); };
+    floatingAddBtn.onclick = (e) => {
+      e.stopPropagation();
+      const opening = floatingAddMenu.hidden;
+      closeMenu();
+      if(opening){ floatingAddMenu.hidden = false; floatingAddBtn.classList.add("open"); }
+    };
+    floatingAddMenu.querySelectorAll("button[data-add]").forEach(b => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const kind = b.dataset.add;
+        closeMenu();
+        enterPlacementMode(kind);
+      };
+    });
+    if(!window.__famDocListenerBound){
+      window.__famDocListenerBound = true;
+      document.addEventListener("click", (e) => {
+        const menu = document.getElementById("floatingAddMenu");
+        const btn = document.getElementById("floatingAddPhotoBtn");
+        if(!menu || menu.hidden) return;
+        if(!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)){
+          menu.hidden = true; btn.classList.remove("open");
+        }
+      });
+    }
+  }
   document.querySelectorAll(".chart-dropzone, .chart-replace").forEach(el => {
     const blkIdx = +el.dataset.chart || +el.dataset.blk;
     el.onclick = () => {
@@ -1168,6 +2216,48 @@ function wireContentEvents(){
     });
   });
 
+  // Chart images previously had NO way to resize at all (just max-width:100%
+  // of the content column, always) — drag-to-resize as a PERCENTAGE of the
+  // block's own width (not a fixed px like inline images) since a chart
+  // block always spans the full content column, there's no surrounding text
+  // to reflow around. Re-paginates on release (not during the drag itself,
+  // for responsiveness) since a chart's height changing can push later
+  // content onto a different page.
+  document.querySelectorAll("[data-chart-align]").forEach(btn => {
+    btn.onclick = () => {
+      const blk = state.content.blocks[+btn.dataset.blk];
+      if(!blk) return;
+      blk.chartAlign = btn.dataset.chartAlign;
+      render(); markDirty();
+    };
+  });
+  document.querySelectorAll(".chart-resize-handle").forEach(handle => {
+    handle.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const blk = state.content.blocks[+handle.dataset.blk];
+      const wrap = handle.closest(".chart-image-wrap");
+      if(!blk || !wrap) return;
+      const containerWidth = wrap.parentElement.getBoundingClientRect().width;
+      const startX = e.clientX;
+      const origPct = blk.chartWidth || 60;
+      handle.setPointerCapture(e.pointerId);
+      function onMove(ev){
+        const deltaPct = ((ev.clientX - startX) / containerWidth) * 100;
+        blk.chartWidth = Math.max(20, Math.min(100, origPct + deltaPct));
+        wrap.style.width = blk.chartWidth + "%";
+      }
+      function onUp(){
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onUp);
+        reflowPageBreaks();
+      }
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", onUp);
+      handle.addEventListener("pointercancel", onUp);
+    });
+  });
+
   // inline image toolbar: flip side / pop back to free-floating / delete —
   // inline images previously had ONLY the resize handle and no way to move
   // or remove them at all once placed.
@@ -1176,9 +2266,19 @@ function wireContentEvents(){
       e.stopPropagation();
       const img = (state.images || []).find(im => im.id === btn.dataset.id);
       if(!img) return;
-      if(btn.dataset.inlineAct === "flip"){
-        img.float = img.float === "left" ? "right" : "left";
-        render(); markDirty();
+      if(btn.dataset.inlineAct === "edit"){
+        openPhotoEditor(img.id);
+      } else if(btn.dataset.inlineAct === "rot90"){
+        // Bug fix: this button existed in the markup but had NO handler at
+        // all — clicking it genuinely did nothing. Rotates by a full 90°
+        // (unlike overlay photos' 5°-nudge rot-cw/rot-ccw, since an inline
+        // photo's text-wrap box is rectangular and a small nudge wouldn't
+        // visibly do much — 90° is the useful, obvious action here).
+        img.rotation = ((img.rotation || 0) + 90) % 360;
+        render(); markDirty(); reflowPageBreaks();
+      } else if(btn.dataset.inlineAct === "align-left" || btn.dataset.inlineAct === "align-center" || btn.dataset.inlineAct === "align-right"){
+        img.float = btn.dataset.inlineAct.replace("align-", "");
+        render(); markDirty(); reflowPageBreaks();
       } else if(btn.dataset.inlineAct === "free"){
         // Pop it out of the text flow into a free-floating overlay image,
         // positioned roughly where it was reading on the page, so it can
@@ -1199,19 +2299,250 @@ function wireContentEvents(){
       } else if(btn.dataset.inlineAct === "del"){
         state.images = state.images.filter(i => i.id !== img.id);
         render(); markDirty();
+      } else if(btn.dataset.inlineAct === "rmbg"){
+        removeImageBackground(img.id, btn);
       }
     };
   });
 }
 
-function addBlock(type){
+// Section-type chooser popover — shown when "+ Pattern section" is
+// clicked, instead of silently always creating a blank text section.
+// Lets a first-time (or any) user see the other content-block options
+// right at the point of adding one, rather than needing to already know
+// the separate Gallery/Chart/Table buttons exist elsewhere in the panel.
+function openSectionTypePopover(anchorBtn){
+  document.querySelectorAll(".section-type-popover").forEach(p => p.remove());
+  const r = anchorBtn.getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "section-type-popover";
+  pop.style.left = Math.min(r.left, window.innerWidth - 260) + "px";
+  const estHeight = 260;
+  pop.style.top = ((r.bottom + 6 + estHeight <= window.innerHeight) ? r.bottom + 6 : Math.max(10, r.top - estHeight - 6)) + "px";
+  const OPTIONS = [
+    {type:"section", icon:"📄", label:"Pattern Section", sub:"Numbered rounds/rows of instructions"},
+    {type:"table", icon:"📋", label:"Step-by-step Table", sub:"A step of text + a photo next to it, repeated"},
+    {type:"chart", icon:"📊", label:"Chart", sub:"One diagram image + caption"},
+    {type:"gallery", icon:"🖼️", label:"Photo Gallery", sub:"A drag-and-drop grid of photos"}
+  ];
+  pop.innerHTML = OPTIONS.map(o => `
+    <button type="button" class="section-type-opt" data-type="${o.type}">
+      <span class="sto-icon">${o.icon}</span>
+      <span class="sto-text"><span class="sto-label">${o.label}</span><span class="sto-sub">${o.sub}</span></span>
+    </button>`).join("");
+  document.body.appendChild(pop);
+  pop.querySelectorAll("[data-type]").forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      addBlock(btn.dataset.type);
+      pop.remove();
+    };
+  });
+  const closeOnOutside = (ev) => {
+    if(!pop.contains(ev.target) && ev.target !== anchorBtn){
+      pop.remove();
+      document.removeEventListener("pointerdown", closeOnOutside, true);
+    }
+  };
+  setTimeout(() => document.addEventListener("pointerdown", closeOnOutside, true), 0);
+}
+function addBlock(type, atIdx){
   const blk = type === "pagebreak" ? {id:mkId(), type:"pagebreak"}
     : type === "gallery" ? {id:mkId(), type:"gallery", heading:"Photos", images:[]}
-    : type === "chart" ? {id:mkId(), type:"chart", heading:"Chart", image:null, caption:""}
-    : {id:mkId(), type, heading: type==="section" ? "New Section" : "New Text Block", body: "…"};
-  state.content.blocks.push(blk);
+    : type === "chart" ? {id:mkId(), type:"chart", heading:"Chart", image:null, caption:"", chartWidth:60}
+    : type === "toc" ? {id:mkId(), type:"toc", heading:"Table of Contents"}
+    // Step-by-step table: one row per step, each row a short text cell +
+    // an optional photo cell next to it ("a step then a picture next to
+    // it, and so on and so forth"). Starts with two blank rows so the
+    // add/remove-row controls are immediately visible and obvious, rather
+    // than an empty shell with no rows to point at.
+    : type === "table" ? {id:mkId(), type:"table", heading:"Steps", rows:[{text:"", image:null}, {text:"", image:null}]}
+    : {id:mkId(), type, heading: type==="section" ? "New Section" : "New Text Block", body: ""};
+  if(atIdx === undefined || atIdx === null || atIdx < 0 || atIdx > state.content.blocks.length){
+    state.content.blocks.push(blk);
+  } else {
+    state.content.blocks.splice(atIdx, 0, blk);
+  }
   render(); markDirty();
   reflowPageBreaks();
+}
+
+/* =========================================================
+   CLICK-TO-PLACE — used by the floating "+" menu so every option
+   (photo or a new content box) drops exactly where the user taps,
+   instead of silently appending at the very end of the document
+   (which looked like "nothing happened" if that's off-screen).
+   ========================================================= */
+function enterPlacementMode(kind){
+  document.body.classList.add("placement-mode");
+  const banner = document.createElement("div");
+  banner.className = "placement-banner";
+  banner.textContent = "Click where you'd like to add it  ·  Esc to cancel";
+  document.body.appendChild(banner);
+
+  function cleanup(){
+    document.body.classList.remove("placement-mode");
+    banner.remove();
+    document.removeEventListener("keydown", onKey, true);
+    document.removeEventListener("click", onClick, true);
+  }
+  function onKey(e){ if(e.key === "Escape") cleanup(); }
+  function onClick(e){
+    if(e.target.closest(".placement-banner")) return;
+    e.preventDefault(); e.stopPropagation();
+    const x = e.clientX, y = e.clientY;
+    cleanup();
+    placeAt(kind, x, y);
+  }
+  document.addEventListener("keydown", onKey, true);
+  // Bind on the next tick so the very click that opened placement mode
+  // (selecting the menu option) doesn't immediately fire onClick itself.
+  setTimeout(() => document.addEventListener("click", onClick, true), 0);
+}
+
+function placeAt(kind, clientX, clientY){
+  const canvasEl = document.getElementById("canvas");
+  if(!canvasEl) return;
+  if(kind === "photo"){
+    const rect = canvasEl.getBoundingClientRect();
+    const x = Math.max(10, Math.min(clientX - rect.left - 90, rect.width - 190));
+    const y = Math.max(10, clientY - rect.top - 90);
+    const input = document.createElement("input");
+    input.type = "file"; input.accept = "image/*"; input.multiple = true;
+    input.onchange = () => addFilesAtPosition(input.files, x, y);
+    input.click();
+    return;
+  }
+  if(kind === "sticker"){
+    // Stickers need an emoji choice, unlike a photo file-picker — show a
+    // small picker popover right at the click point instead of guessing
+    // one emoji, so it still lands exactly where the user tapped.
+    document.querySelectorAll(".sticker-pick-popover").forEach(p => p.remove());
+    const rect = canvasEl.getBoundingClientRect();
+    const x = Math.max(10, Math.min(clientX - rect.left, rect.width - 200));
+    const y = Math.max(10, clientY - rect.top);
+    const pop = document.createElement("div");
+    pop.className = "sticker-pick-popover";
+    pop.style.left = (rect.left + x) + "px";
+    pop.style.top = (rect.top + y) + "px";
+    pop.innerHTML = STICKER_EMOJIS.map(e => `<button type="button" data-emoji="${e}">${e}</button>`).join("");
+    document.body.appendChild(pop);
+    pop.querySelectorAll("button[data-emoji]").forEach(b => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        if(!state.images) state.images = [];
+        const id = mkId();
+        state.images.push({
+          id, type:"sticker", emoji: b.dataset.emoji, caption:"",
+          x: x - 36, y: y - 36,
+          w: 72, rotation: Math.round(Math.random()*30-15),
+          shape:"square", z: state.images.length + 1, mode:"overlay"
+        });
+        selectedImageId = id;
+        pop.remove();
+        renderSidebar(); render(); markDirty();
+      };
+    });
+    const closeOnOutside = (ev) => {
+      if(!pop.contains(ev.target)){
+        pop.remove();
+        document.removeEventListener("pointerdown", closeOnOutside, true);
+      }
+    };
+    setTimeout(() => document.addEventListener("pointerdown", closeOnOutside, true), 0);
+    return;
+  }
+  // Content box: insert right before whichever existing block/pagebreak the
+  // click landed above (by vertical midpoint), or at the end if it's below
+  // everything.
+  const markers = [...canvasEl.querySelectorAll(".content-block[data-idx], .pagebreak-marker[data-idx]")];
+  let insertIdx = state.content.blocks.length;
+  for(const m of markers){
+    const r = m.getBoundingClientRect();
+    if(clientY < r.top + r.height / 2){ insertIdx = +m.dataset.idx; break; }
+  }
+  addBlock(kind, insertIdx);
+}
+
+/* =========================================================
+   BACKGROUND REMOVAL — fully client-side (WASM/ONNX via @imgly/
+   background-removal, vendored locally as bg-removal.mjs). The one-time
+   segmentation model is fetched from the library's own CDN and cached by
+   the browser on first use; no image data is ever sent anywhere.
+   ========================================================= */
+let __bgRemovalModulePromise = null;
+function loadBgRemovalModule(){
+  if(!__bgRemovalModulePromise) __bgRemovalModulePromise = import("./bg-removal.mjs?v=20261231a");
+  return __bgRemovalModulePromise;
+}
+async function removeImageBackground(imgId, btnEl){
+  const img = (state.images || []).find(im => im.id === imgId);
+  if(!img) return;
+  const originalTitle = btnEl ? btnEl.title : "";
+  const originalText = btnEl ? btnEl.textContent : "";
+  if(btnEl){ btnEl.disabled = true; btnEl.textContent = "⏳"; }
+  try{
+    const { removeBackground } = await loadBgRemovalModule();
+    // Pass a Blob, not the raw src string — the library resolves non-absolute
+    // string URLs against its own CDN publicPath (not this page's origin),
+    // and our data: URLs don't count as "absolute" by its own check either,
+    // so a string here silently 404s against the wrong host.
+    const srcResponse = await fetch(img.src);
+    const srcBlob = await srcResponse.blob();
+    const blob = await removeBackground(srcBlob, {
+      progress: (key, current, total) => {
+        if(btnEl && total) btnEl.title = `Removing background… ${Math.round((current/total)*100)}%`;
+      }
+    });
+    const reader = new FileReader();
+    reader.onload = () => {
+      img.src = reader.result;
+      render(); markDirty();
+    };
+    reader.readAsDataURL(blob);
+  } catch(err){
+    console.error("Background removal failed:", err);
+    showToast("Background removal failed" + (err && err.message ? ": " + err.message : "") + ". Needs an internet connection the first time (to fetch the local AI model) — check your connection and try again.", true);
+  } finally {
+    if(btnEl){ btnEl.disabled = false; btnEl.textContent = originalText; btnEl.title = originalTitle; }
+  }
+}
+
+function addFilesAtPosition(files, x, y){
+  // Drop new photos at an explicit canvas-local (x, y) — used by the
+  // click-to-place flow above, so the photo lands exactly where tapped
+  // instead of always at a fixed spot.
+  [...files].forEach((file, i) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      // Preload+decode the actual image data before the first paint —
+      // without this, the overlay box can render one frame before the
+      // <img> has finished decoding, which can visually look like the
+      // photo is clipped/misplaced until something (e.g. the shape-cycle
+      // button) forces a fresh re-render. Waiting for decode() removes
+      // that race entirely so the very first paint is already correct.
+      const finish = () => {
+        if(!state.images) state.images = [];
+        state.images.push({
+          id: mkId(), src: reader.result, caption:"", mode:"overlay",
+          x: x + i*26, y: y + i*26, w: 180, rotation: Math.round(Math.random()*10-5),
+          shape:"polaroid", frame: "none", z: state.images.length + 1
+        });
+        render(); markDirty();
+        // Same as the cover-photo uploader: open the editor right away for
+        // a single dropped photo (not for a multi-file batch).
+        if(files.length === 1 && i === 0){
+          const added = state.images[state.images.length - 1];
+          openPhotoEditor(added.id);
+        }
+      };
+      const preload = new Image();
+      preload.onload = finish;
+      preload.onerror = finish;
+      preload.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 function moveBlock(idx, dir){
@@ -1224,123 +2555,35 @@ function moveBlock(idx, dir){
 }
 
 /* =========================================================
-   PAGE-BREAK SIMULATION
-   A proper pass that walks blocks in order, resetting the logical page
-   whenever it hits a pagebreak marker (manual or auto), so guides and
-   auto-inserted breaks stay correct even after breaks already exist —
-   not a naive uniform division of total scroll height.
+   PAGE PAGINATION — NOTE: the old pixel-guessing heuristic
+   (simulatePageBreaks/reflowPageBreaks walking the live DOM to PREDICT
+   where a different renderer, WeasyPrint, would later paginate) is gone.
+   Pagination is now computed for real, once, inside render() itself by
+   building actual fixed-height `.page-box` elements and measuring actual
+   overflow against them — see render()'s pagination pass. reflowPageBreaks()
+   is kept only as a thin compatibility shim (many call sites across the
+   app call it after a content/design change) that now just strips any
+   stale `auto:true` pagebreak blocks left over from old saved state and
+   re-renders; there is no more heuristic to run.
    ========================================================= */
-function simulatePageBreaks(){
-  const canvas = document.getElementById("canvas");
-  if(!canvas) return null;
-  const canvasTop = canvas.getBoundingClientRect().top;
-  const size = PAGE_SIZES[state.design.pageSize] || PAGE_SIZES.letter;
-  const pageHeightPx = Math.round((size.h - PAGE_MARGIN_IN * 2) * DPI);
-  const THRESHOLD = 150; // px needed for a heading + first line to not look orphaned
-
-  const elements = [];
-  const coverWrap = document.getElementById("coverPageWrap");
-  const hero = document.getElementById("heroBlock");
-  if(coverWrap){
-    // the whole wrapper is a single forced-break unit for full cover-page mode
-    const r = coverWrap.getBoundingClientRect();
-    elements.push({kind:"break", top:r.top-canvasTop});
-  } else if(hero){
-    const r = hero.getBoundingClientRect(); elements.push({kind:"fixed", top:r.top-canvasTop});
-  }
-  const infoWrap = document.getElementById("infoWrap");
-  if(infoWrap){ const r = infoWrap.getBoundingClientRect(); elements.push({kind:"fixed", top:r.top-canvasTop}); }
-  const overviewWrap = document.getElementById("overviewPageWrap");
-  if(overviewWrap){
-    // Unlike the cover (or a zero-height pagebreak-marker), this box has
-    // REAL, non-trivial height of its own — using its TOP as the new
-    // pageStart (like every other "break" kind element here) was wrong:
-    // it made simulatePageBreaks() think page content started where the
-    // overview ITSELF started, so everything after it looked like it had
-    // already overflowed the page by the overview's whole height, which
-    // falsely triggered an auto-break for the very next block (negative
-    // "remaining" always passes the "needs a break" check). Using its
-    // BOTTOM (top + actual rendered height) is the correct "page starts
-    // here" point for whatever comes after it.
-    const r = overviewWrap.getBoundingClientRect();
-    elements.push({kind:"break", top:(r.top + r.height)-canvasTop});
-  }
-
-  state.content.blocks.forEach((b, i) => {
-    const el = canvas.querySelector(b.type === "pagebreak" ? `.pagebreak-marker[data-idx="${i}"]` : `.content-block[data-idx="${i}"]`);
-    if(!el) return;
-    const r = el.getBoundingClientRect();
-    elements.push({kind: b.type === "pagebreak" ? "break" : "block", blockIndex:i, top:r.top-canvasTop});
-  });
-
-  let pageStart = 0;
-  const breakLines = [];
-  const needsAutoBreakBefore = [];
-
-  elements.forEach(el => {
-    if(el.kind === "break"){
-      pageStart = el.top;
-      breakLines.push(pageStart);
-      return;
-    }
-    const posInPage = el.top - pageStart;
-    const remaining = pageHeightPx - posInPage;
-    if(el.kind === "block" && posInPage > 0 && remaining < THRESHOLD){
-      needsAutoBreakBefore.push(el.blockIndex);
-      pageStart = el.top;
-      breakLines.push(pageStart);
-    }
-  });
-
-  return { pageHeightPx, breakLines, needsAutoBreakBefore, totalHeight: canvas.scrollHeight };
-}
-
-// Strips previously auto-inserted breaks, re-measures, and re-inserts breaks
-// wherever a block would otherwise land too close to a page boundary.
 function reflowPageBreaks(){
   state.content.blocks = state.content.blocks.filter(b => !(b.type === "pagebreak" && b.auto));
   render();
-
-  const sim = simulatePageBreaks();
-  if(sim && sim.needsAutoBreakBefore.length){
-    sim.needsAutoBreakBefore.slice().reverse().forEach(idx => {
-      const prev = state.content.blocks[idx - 1];
-      if(prev && prev.type === "pagebreak") return; // already starts fresh
-      state.content.blocks.splice(idx, 0, {id: mkId(), type: "pagebreak", auto: true});
-    });
-    render();
-  }
-  updateGuides();
   markDirty();
 }
 
 /* =========================================================
-   PAGE-BREAK GUIDES
+   PAGE GUIDES — superseded by real page-box boundaries
+   Each `.page-box` is now a real, visually distinct page (own background,
+   shadow, gap between pages) — the dashed-line "guess where the page break
+   will be" overlay this used to draw is no longer needed or meaningful.
+   Kept as a thin function (still called from several places) that now just
+   re-fits the stage to the viewport.
    ========================================================= */
 function updateGuides(){
   const guides = document.getElementById("guides");
-  const canvas = document.getElementById("canvas");
-  if(!guides || !canvas) return;
-  guides.innerHTML = "";
+  if(guides) guides.innerHTML = "";
   fitCanvasToViewport();
-  if(!state.design.showGuides) return;
-
-  const sim = simulatePageBreaks();
-  if(!sim) return;
-  guides.style.height = sim.totalHeight + "px";
-
-  sim.breakLines.forEach((y, i) => {
-    if(y <= 0) return;
-    const line = document.createElement("div");
-    line.className = "guide-line";
-    line.style.top = y + "px";
-    const label = document.createElement("div");
-    label.className = "guide-label";
-    label.style.top = y + "px";
-    label.textContent = "Page " + (i + 2);
-    guides.appendChild(line);
-    guides.appendChild(label);
-  });
 }
 
 // Scales the whole canvas stage down (CSS transform) to fit narrow viewports
@@ -1388,15 +2631,394 @@ document.getElementById("imageUpload").addEventListener("change", (e) => {
       // maybeSnapToInline in startDrag).
       state.images.push({
         id: mkId(), src: reader.result, caption: "", mode: "overlay",
-        x: 60 + i*20, y: 60 + i*20, w: 220, rotation: 0, shape: "rounded", z: (state.images.length+1)
+        x: 60 + i*20, y: 60 + i*20, w: 220, rotation: 0, shape: "rounded", frame: "none", z: (state.images.length+1)
       });
       pending--;
-      if(pending === 0){ render(); markDirty(); }
+      if(pending === 0){
+        render(); markDirty();
+        // Open the photo editor right away for a single upload — much
+        // easier to see/zoom/position than squinting at a small canvas
+        // thumbnail and hunting for tiny on-canvas handles. Skipped for
+        // multi-file batches so it doesn't open one modal after another.
+        if(files.length === 1){
+          const added = state.images[state.images.length - 1];
+          openPhotoEditor(added.id);
+        }
+      }
     };
     reader.readAsDataURL(file);
   });
   e.target.value = "";
 });
+
+// #canvasStage gets a CSS transform:scale(N) applied by fitCanvasToViewport()
+// whenever the real-paper-size page is too wide for the viewport (phones,
+// narrow windows) — every pointer-drag handler on the canvas works in raw
+// screen pixels (ev.clientX/Y), but the canvas's own logical coordinate
+// space (img.x/y, captionOffset, etc.) is UNSCALED, so 1 screen pixel of
+// mouse movement is actually `1/scale` logical pixels whenever scale < 1.
+// Not dividing by this made drags (especially the caption grip) track
+// slower/faster than the cursor — "floaty", not 1:1 — depending on
+// whatever the current fit-to-width scale happened to be.
+function getCanvasScale(el){
+  // If called with an element, only apply the main canvas's scale when
+  // that element is actually INSIDE #canvasStage — the photo editor modal
+  // reuses this same caption-building code but is a separate fixed
+  // overlay that's never scaled itself, so it must not inherit whatever
+  // scale the (possibly still-scaled, still-visible-behind-the-modal)
+  // main canvas happens to be at.
+  if(el && !el.closest("#canvasStage")) return 1;
+  const stage = document.getElementById("canvasStage");
+  if(!stage) return 1;
+  const m = /scale\(([\d.]+)\)/.exec(stage.style.transform || "");
+  return m ? parseFloat(m[1]) || 1 : 1;
+}
+
+// Builds the on-photo caption element (text + drag grip + rotate handle),
+// shared by both the main canvas render and the photo editor modal so
+// caption behavior/markup never drifts between the two. Returns null if
+// no caption style is set. Mutates `img` directly and calls markDirty();
+// the caller is responsible for appending the returned element and for
+// re-rendering anything else that needs to reflect the change.
+function buildCaptionEl(img){
+  const capStyle = img.captionStyle || "none";
+  if(capStyle === "none" || img.type === "sticker") return null;
+  const capEl = document.createElement("div");
+  capEl.className = "img-caption style-" + capStyle;
+  const offX = (img.captionOffset && img.captionOffset.x) || 0;
+  const offY = (img.captionOffset && img.captionOffset.y) || 0;
+  capEl.style.setProperty("--capdx", offX + "px");
+  capEl.style.setProperty("--capdy", offY + "px");
+  const capInner = document.createElement("div");
+  capInner.className = "cap-inner";
+  capInner.style.setProperty("--caprot", (img.captionRotation || 0) + "deg");
+  capEl.appendChild(capInner);
+  const textEl = document.createElement("span");
+  textEl.className = "cap-text";
+  textEl.contentEditable = "true";
+  textEl.dataset.placeholder = "Add a caption…";
+  textEl.textContent = img.caption || "";
+  textEl.addEventListener("input", () => {
+    img.caption = textEl.textContent;
+    markDirty();
+    // Keep the Photo Editor's dedicated caption text field in sync when the
+    // user types directly on the photo instead — only exists in that modal
+    // context, not the main canvas render, hence the existence guard.
+    const peCaptionText = document.getElementById("peCaptionText");
+    if(peCaptionText && document.activeElement !== peCaptionText) peCaptionText.value = img.caption;
+  });
+  capInner.appendChild(textEl);
+  // Small grip handle (the only draggable part — leaving the text area
+  // itself alone keeps native click-to-place-caret/text-select working)
+  // so the caption can be nudged off to the side instead of being
+  // stuck in its default spot.
+  const grip = document.createElement("div");
+  grip.className = "cap-grip";
+  grip.title = "Drag to reposition caption";
+  grip.textContent = "✥";
+  grip.contentEditable = "false";
+  grip.addEventListener("pointerdown", (e) => {
+    e.stopPropagation(); e.preventDefault();
+    const startX = e.clientX, startY = e.clientY;
+    const baseX = (img.captionOffset && img.captionOffset.x) || 0;
+    const baseY = (img.captionOffset && img.captionOffset.y) || 0;
+    const scale = getCanvasScale(capEl);
+    // The caption's outer (position-only) element is still a DOM descendant
+    // of the photo's .float-img wrap, which carries img.rotation — so a
+    // raw screen-space drag delta gets rotated right along with everything
+    // else once it renders. Counter-rotate the delta by -img.rotation
+    // first so "drag right" always renders as right on screen, no matter
+    // how tilted the photo itself currently is (this is separate from the
+    // caption's OWN independent captionRotation tilt, handled by the
+    // inner/outer element split — this is the photo's rotation leaking in).
+    const rad = (img.rotation || 0) * Math.PI / 180;
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    function onMove(ev){
+      const dx = (ev.clientX - startX) / scale, dy = (ev.clientY - startY) / scale;
+      const localDx = dx * cos + dy * sin;
+      const localDy = -dx * sin + dy * cos;
+      const nx = baseX + localDx, ny = baseY + localDy;
+      img.captionOffset = { x: nx, y: ny };
+      capEl.style.setProperty("--capdx", nx + "px");
+      capEl.style.setProperty("--capdy", ny + "px");
+    }
+    function onUp(){
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      markDirty();
+    }
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+  });
+  capInner.appendChild(grip);
+  // Separate handle for rotating the caption on its own — independent
+  // of the photo's own rotation (and of each style's built-in tilt,
+  // e.g. the sticky note's fixed 4°, which this adds on top of).
+  const rotHandle = document.createElement("div");
+  rotHandle.className = "cap-rotate-handle";
+  rotHandle.title = "Drag to rotate caption";
+  rotHandle.textContent = "↻";
+  rotHandle.contentEditable = "false";
+  rotHandle.addEventListener("pointerdown", (e) => {
+    e.stopPropagation(); e.preventDefault();
+    const startX = e.clientX;
+    const baseRot = img.captionRotation || 0;
+    const scale = getCanvasScale();
+    function onMove(ev){
+      const nr = baseRot + (ev.clientX - startX) / scale * 0.5;
+      img.captionRotation = nr;
+      capInner.style.setProperty("--caprot", nr + "deg");
+    }
+    function onUp(){
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      markDirty();
+    }
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+  });
+  capInner.appendChild(rotHandle);
+  return capEl;
+}
+
+// Dedicated photo editor modal — a big, obvious place to zoom/reposition a
+// photo and edit its caption, instead of the tiny on-canvas handles (which
+// read as "hard to see" / made zoom undiscoverable). Reuses the exact same
+// .float-img/.photo-clip/.img-caption classes as the real canvas render so
+// it looks pixel-identical, just bigger, in its own fixed-size stage.
+let peImg = null, peSnapshot = null;
+const PE_FIELDS = ["focalX","focalY","focalZoom","frame","captionStyle","caption","captionOffset","captionRotation","rotation","transparentBg","shape"];
+function openPhotoEditor(imgId){
+  const img = state.images.find(i => i.id === imgId);
+  if(!img || img.type === "sticker") return;
+  peImg = img;
+  // Plain-object snapshot, NOT JSON.stringify — fields that start out
+  // unset are `undefined`, and JSON.stringify silently drops keys whose
+  // value is undefined, which made Cancel fail to fully revert (a field
+  // edited away from "never set" would just stay at its edited value).
+  peSnapshot = {};
+  PE_FIELDS.forEach(k => { peSnapshot[k] = img[k]; });
+  const overlay = document.getElementById("photoEditorOverlay");
+  const box = document.getElementById("photoEditorBox");
+  box.innerHTML = `
+    <div class="pe-header">
+      <h3>Edit Photo</h3>
+      <button class="pe-close" id="peClose" title="Cancel — discard changes">✕</button>
+    </div>
+    <div class="pe-body">
+      <div class="pe-stage-wrap">
+        <div class="pe-stage" id="peStage"></div>
+        <p class="pe-hint">Drag the photo to reposition it within the frame</p>
+        <input type="text" class="pe-text-input pe-caption-input" id="peCaptionText" placeholder="Add a caption…">
+      </div>
+      <div class="pe-controls">
+        <label class="pe-label">🔍 Zoom <span id="peZoomVal"></span></label>
+        <input type="range" id="peZoom" min="100" max="400" step="1">
+        <button class="btn block" id="peResetZoom" style="margin-top:8px;">Reset zoom &amp; position</button>
+        <label class="pe-label" style="margin-top:20px;">↻ Rotate</label>
+        <div class="btn-row">
+          <button class="btn" id="peRotCcw" title="Rotate left 5°">↺ Left</button>
+          <button class="btn" id="peRotCw" title="Rotate right 5°">↻ Right</button>
+          <button class="btn" id="peRotReset" title="Straighten (reset to 0°)">⟲ 0°</button>
+        </div>
+        <label class="pe-label" style="margin-top:20px;">✂️ Background</label>
+        <div class="btn-row">
+          <button class="btn" id="peRmBg" title="Remove background">✂️ Remove bg</button>
+          <button class="btn${img.transparentBg ? " active" : ""}" id="peTransparent" title="Make background fully transparent">🫥 Transparent</button>
+        </div>
+        <label class="pe-label" style="margin-top:20px;">🔷 Shape</label>
+        <select class="pe-select" id="peShapeSelect"></select>
+        <label class="pe-label" style="margin-top:20px;">🖼️ Frame</label>
+        <select class="pe-select" id="peFrameSelect"></select>
+        <label class="pe-label" style="margin-top:20px;">💬 Caption style</label>
+        <select class="pe-select" id="peCaptionSelect"></select>
+      </div>
+    </div>
+    <div class="pe-footer">
+      <button class="btn" id="peCancel">Cancel</button>
+      <button class="btn block" id="peSave">Save</button>
+    </div>
+  `;
+  const stage = document.getElementById("peStage");
+  const zoomSlider = document.getElementById("peZoom");
+  const zoomVal = document.getElementById("peZoomVal");
+
+  function renderStage(){
+    stage.innerHTML = "";
+    stage.className = "pe-stage float-img shape-" + img.shape + " frame-" + (img.frame || "none") + (img.transparentBg ? " bg-transparent" : "");
+    // Must exactly match the real canvas's wrap sizing formula (see
+    // renderImages()) — using a different fixed size here (the old 360x360
+    // square) made captionOffset/rotation/frame decorations look right in
+    // the editor but land somewhere completely different on the actual
+    // page, since a raw-pixel offset means something different relative to
+    // a differently-sized box.
+    stage.style.width = img.w + "px";
+    stage.style.height = (img.type === "sticker" || img.shape === "circle" ? img.w : img.w * 0.75) + "px";
+    // Rotate the WHOLE stage, same as the real canvas rotates the whole
+    // .float-img wrap — the caption is a child of it there too, so photo +
+    // frame + caption all tilt together as one object, same here.
+    stage.style.transform = `rotate(${img.rotation || 0}deg)`;
+    const im = document.createElement("img");
+    im.src = img.src;
+    im.style.objectPosition = (img.focalX ?? 50) + "% " + (img.focalY ?? 50) + "%";
+    im.style.cursor = "move";
+    const zoom = img.focalZoom || 1;
+    im.style.transform = `scale(${zoom})`;
+    im.style.transformOrigin = (img.focalX ?? 50) + "% " + (img.focalY ?? 50) + "%";
+    const clip = document.createElement("div");
+    clip.className = "photo-clip";
+    clip.appendChild(im);
+    stage.appendChild(clip);
+    im.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const startX = e.clientX, startY = e.clientY;
+      const baseX = img.focalX ?? 50, baseY = img.focalY ?? 50;
+      const rectW = im.clientWidth || 300, rectH = im.clientHeight || 300;
+      const z = img.focalZoom || 1;
+      function onMove(ev){
+        const nx = Math.max(0, Math.min(100, baseX - (ev.clientX - startX) / (rectW * z) * 100));
+        const ny = Math.max(0, Math.min(100, baseY - (ev.clientY - startY) / (rectH * z) * 100));
+        img.focalX = nx; img.focalY = ny;
+        im.style.objectPosition = nx + "% " + ny + "%";
+        im.style.transformOrigin = nx + "% " + ny + "%";
+      }
+      function onUp(){
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+      }
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
+    });
+    clip.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      setZoom(Math.max(1, Math.min(4, (img.focalZoom || 1) - e.deltaY * 0.0015)));
+    }, { passive: false });
+    const cap = buildCaptionEl(img);
+    if(cap) stage.appendChild(cap);
+  }
+
+  function setZoom(z){
+    img.focalZoom = z;
+    zoomSlider.value = Math.round(z * 100);
+    zoomVal.textContent = Math.round(z * 100) + "%";
+    renderStage();
+  }
+
+  zoomSlider.value = Math.round((img.focalZoom || 1) * 100);
+  zoomVal.textContent = zoomSlider.value + "%";
+  zoomSlider.oninput = () => setZoom(+zoomSlider.value / 100);
+  document.getElementById("peResetZoom").onclick = () => {
+    img.focalX = 50; img.focalY = 50;
+    setZoom(1);
+  };
+
+  document.getElementById("peRotCcw").onclick = () => {
+    img.rotation = (((img.rotation || 0) - 5 + 180) % 360 + 360) % 360 - 180;
+    renderStage();
+  };
+  document.getElementById("peRotCw").onclick = () => {
+    img.rotation = (((img.rotation || 0) + 5 + 180) % 360 + 360) % 360 - 180;
+    renderStage();
+  };
+  document.getElementById("peRotReset").onclick = () => {
+    img.rotation = 0;
+    renderStage();
+  };
+  document.getElementById("peRmBg").onclick = () => {
+    removeImageBackground(img.id, document.getElementById("peRmBg")).then(() => renderStage());
+  };
+  document.getElementById("peTransparent").onclick = (e) => {
+    img.transparentBg = !img.transparentBg;
+    e.target.closest("button").classList.toggle("active", img.transparentBg);
+    renderStage();
+  };
+
+  const shapeSelect = document.getElementById("peShapeSelect");
+  shapeSelect.innerHTML = SHAPE_OPTIONS.map(s => `<option value="${s.value}">${s.label}</option>`).join("");
+  shapeSelect.value = img.shape || "square";
+  shapeSelect.onchange = () => {
+    img.shape = shapeSelect.value;
+    renderStage();
+  };
+
+  const frameSelect = document.getElementById("peFrameSelect");
+  frameSelect.innerHTML = FRAME_OPTIONS.map(f => `<option value="${f.value}">${f.label}</option>`).join("");
+  frameSelect.value = img.frame || "none";
+  frameSelect.onchange = () => {
+    img.frame = frameSelect.value;
+    renderStage();
+  };
+
+  const captionSelect = document.getElementById("peCaptionSelect");
+  captionSelect.innerHTML = CAPTION_OPTIONS.map(c => `<option value="${c.value}">${c.label}</option>`).join("");
+  captionSelect.value = img.captionStyle || "none";
+  captionSelect.onchange = () => {
+    img.captionStyle = captionSelect.value;
+    renderStage();
+  };
+  // A dedicated text field for the caption, in addition to (not instead
+  // of) clicking directly into the caption on the photo itself — per
+  // explicit user request: the on-photo text is easy to miss/fiddly to
+  // click into precisely, especially once it's been dragged off to a
+  // corner. Both stay in sync: typing here updates the on-photo text via
+  // renderStage(), and typing directly on the photo updates this field
+  // too (see the textEl input handler inside buildCaptionEl).
+  const captionText = document.getElementById("peCaptionText");
+  captionText.value = img.caption || "";
+  captionText.oninput = () => {
+    img.caption = captionText.value;
+    markDirty();
+    renderStage();
+  };
+  renderStage();
+  document.getElementById("peSave").onclick = () => closePhotoEditor(true);
+  document.getElementById("peCancel").onclick = () => closePhotoEditor(false);
+  document.getElementById("peClose").onclick = () => closePhotoEditor(false);
+  overlay.style.display = "flex";
+}
+
+function closePhotoEditor(save){
+  const overlay = document.getElementById("photoEditorOverlay");
+  overlay.style.display = "none";
+  if(!peImg) return;
+  if(!save && peSnapshot){
+    PE_FIELDS.forEach(k => {
+      if(peSnapshot[k] === undefined) delete peImg[k];
+      else peImg[k] = peSnapshot[k];
+    });
+  }
+  // renderImages() alone only updates the overlay layer (#imglayer),
+  // which explicitly EXCLUDES mode:"inline" images (see its own filter
+  // below) — editing an inline photo's shape/frame/caption/rotation/focal
+  // point through this same modal would silently not show up at all,
+  // since inline images are only ever drawn as part of render()'s own
+  // per-block HTML. reflowPageBreaks() covers both cases (it calls
+  // render(), which calls renderImages() again at its own end) and also
+  // re-paginates, since a shape/frame change can change the block's height.
+  reflowPageBreaks();
+  renderSidebar(); markDirty();
+  peImg = null; peSnapshot = null;
+}
+
+// Inline (text-wrapping) photos are drawn as part of render()'s own
+// per-block HTML template string, not via DOM appendChild like overlay
+// images — so they can't just call buildCaptionEl() inline (it returns a
+// real DOM element to append, not markup to interpolate into a string).
+// This runs as a small post-pass instead: find each inline photo's wrap
+// in the freshly-rendered DOM, and attach its caption the same way
+// renderImages() does for overlay photos, reusing the identical
+// buildCaptionEl() so caption behavior/markup can't drift between the
+// two photo modes.
+function renderInlineCaptions(){
+  document.querySelectorAll(".inline-img-wrap").forEach(wrap => {
+    const existing = wrap.querySelector(".img-caption");
+    if(existing) existing.remove();
+    const img = (state.images || []).find(im => im.id === wrap.dataset.id);
+    if(!img) return;
+    const capEl = buildCaptionEl(img);
+    if(capEl) wrap.appendChild(capEl);
+  });
+}
 
 function renderImages(){
   const layer = document.getElementById("imglayer");
@@ -1404,38 +3026,86 @@ function renderImages(){
   layer.innerHTML = "";
   (state.images || []).filter(img => img.mode !== "inline").forEach(img => {
     const wrap = document.createElement("div");
-    wrap.className = "float-img shape-" + img.shape + (img.id === selectedImageId ? " selected" : "");
+    wrap.className = "float-img shape-" + img.shape + " frame-" + (img.frame || "none") + (img.transparentBg ? " bg-transparent" : "") + (img.id === selectedImageId ? " selected" : "");
+    const imgH = (img.type === "sticker" || img.shape === "circle" ? img.w : img.w * 0.75);
     wrap.style.left = img.x + "px";
     wrap.style.top = img.y + "px";
     wrap.style.width = img.w + "px";
-    wrap.style.height = (img.type === "sticker" || img.shape === "circle" ? img.w : img.w * 0.75) + "px";
+    wrap.style.height = imgH + "px";
     wrap.style.transform = `rotate(${img.rotation}deg)`;
     wrap.style.zIndex = img.z || 1;
     wrap.dataset.id = img.id;
 
     const imgbar = document.createElement("div");
-    imgbar.className = "imgbar";
+    imgbar.className = "imgbar" + (img.id === selectedImageId ? " show" : "");
+    imgbar.dataset.id = img.id;
+    // Positioned independently in #imglayer's own coordinate space (same
+    // img.x/img.y the photo itself uses) rather than nested inside the
+    // rotated .float-img wrap — otherwise the toolbar inherited the photo's
+    // rotate() transform and visibly spun/tilted along with it.
+    // Sits just BELOW the photo's bottom edge (not hovering right on top
+    // of it) — user feedback: it was sitting right on the image itself.
+    imgbar.style.left = img.x + "px";
+    imgbar.style.top = (img.y + imgH + 10) + "px";
     imgbar.innerHTML = `
-      ${img.type === "sticker" ? "" : '<button data-act="shape" title="Cycle shape">⬚</button>'}
-      <button data-act="rot-ccw" title="Rotate left 15°">↺</button>
-      <button data-act="rot-cw" title="Rotate right 15°">↻</button>
-      <button data-act="rot-90" title="Rotate 90°">⟳90°</button>
-      <button data-act="rot-reset" title="Straighten (reset to 0°)">⟲0°</button>
-      ${img.type === "sticker" ? "" : `<button data-act="rmbg" title="Remove background (AI, local — first use downloads a one-time model)">✂️</button>`}
+      ${img.type === "sticker" ? "" : `<button data-act="pan" class="ib-edit" title="Edit photo — zoom, reposition &amp; caption">Edit</button>`}
+      <button data-act="rot-ccw" title="Rotate left 5°">↺</button>
+      <button data-act="rot-cw" title="Rotate right 5°">↻</button>
       <button data-act="front" title="Bring to front">⬆</button>
       <button data-act="del" title="Delete">✕</button>
+      <button data-act="more" title="More options">⋯</button>
     `;
-    wrap.appendChild(imgbar);
+    layer.appendChild(imgbar);
+
+    // Overflow panel: everything besides the few most-used actions above.
+    // Built fresh each render but only actually shown via .ovf-show, same
+    // pattern as imgbar itself — see the "more" button wiring below.
+    const overflow = document.createElement("div");
+    overflow.className = "imgbar-overflow";
+    overflow.dataset.id = img.id;
+    overflow.innerHTML = `
+      ${img.type === "sticker" ? "" : '<button data-act="shape" title="Cycle shape"><span class="ib-icon">⬚</span><span class="ib-label">Shape</span></button>'}
+      ${img.type === "sticker" ? "" : '<button data-act="frame" title="Choose a frame"><span class="ib-icon">🖼️</span><span class="ib-label">Frame</span></button>'}
+      ${img.type === "sticker" ? "" : '<button data-act="caption" title="Add/edit caption"><span class="ib-icon">💬</span><span class="ib-label">Caption</span></button>'}
+      <button data-act="rot-90" title="Rotate 90°"><span class="ib-icon">⟳</span><span class="ib-label">Rotate 90°</span></button>
+      <button data-act="rot-reset" title="Straighten (reset to 0°)"><span class="ib-icon">⟲</span><span class="ib-label">Straighten</span></button>
+      ${img.type === "sticker" ? "" : `<button data-act="rmbg" title="Remove background"><span class="ib-icon">✂️</span><span class="ib-label">Remove bg</span></button>`}
+      ${img.type === "sticker" ? "" : `<button data-act="transparent" title="Make background fully transparent (drop the frame/card's own backing)" class="${img.transparentBg ? "active" : ""}"><span class="ib-icon">🫥</span><span class="ib-label">Transparent</span></button>`}
+    `;
+    layer.appendChild(overflow);
 
     const im = document.createElement(img.type === "sticker" ? "div" : "img");
     if(img.type === "sticker"){
       im.className = "sticker-emoji";
       im.textContent = img.emoji;
       im.style.fontSize = Math.round(img.w * 0.78) + "px";
+      wrap.appendChild(im);
     } else {
       im.src = img.src;
+      im.style.objectPosition = (img.focalX ?? 50) + "% " + (img.focalY ?? 50) + "%";
+      // Extra zoom beyond object-fit:cover's natural minimum — without it,
+      // whichever dimension already fits the frame exactly (common when the
+      // photo and frame are a similar aspect ratio) has no slack to pan in,
+      // so dragging only ever seemed to move one way. Zooming in creates
+      // overflow in BOTH directions so panning works everywhere. Needs a
+      // dedicated overflow:hidden .photo-clip wrapper (not the .float-img
+      // wrap itself, which can't clip — frames/captions/tape corners all
+      // rely on overflowing it) to contain the now-larger-than-box image.
+      const zoom = img.focalZoom || 1;
+      im.style.transform = `scale(${zoom})`;
+      im.style.transformOrigin = (img.focalX ?? 50) + "% " + (img.focalY ?? 50) + "%";
+      const photoClip = document.createElement("div");
+      photoClip.className = "photo-clip";
+      photoClip.appendChild(im);
+      wrap.appendChild(photoClip);
     }
-    wrap.appendChild(im);
+
+    // Caption — part of the photo's own presentation (rotates with it,
+    // unlike the toolbar), so it's only created when a caption style is
+    // actually chosen. "label" sits under the photo like a museum tag;
+    // "bubble" pops off a corner like a speech/chat bubble.
+    const capEl = buildCaptionEl(img);
+    if(capEl) wrap.appendChild(capEl);
 
     const handle = document.createElement("div");
     handle.className = "handle";
@@ -1445,20 +3115,121 @@ function renderImages(){
 
     // select
     wrap.addEventListener("pointerdown", (e) => {
-      if(e.target === handle || e.target.closest(".imgbar")) return;
+      if(e.target === handle) return;
+      const inCaption = !!e.target.closest(".img-caption");
       selectedImageId = img.id;
       document.querySelectorAll(".float-img").forEach(f => f.classList.remove("selected"));
+      document.querySelectorAll(".imgbar").forEach(b => b.classList.remove("show"));
+      document.querySelectorAll(".imgbar-overflow").forEach(b => b.classList.remove("show"));
       wrap.classList.add("selected");
-      startDrag(e, img, wrap);
+      imgbar.classList.add("show");
+      // Clicking inside the caption still selects the photo (so its move/
+      // rotate handles — hidden unless selected — become visible/usable)
+      // but must NOT also start dragging the whole photo, or typing/
+      // click-to-place-caret and the caption's own grip drag would be
+      // fighting the photo drag at the same time.
+      if(inCaption) return;
+      startDrag(e, img, wrap, imgbar, overflow);
     });
 
     handle.addEventListener("pointerdown", (e) => { e.stopPropagation(); startResize(e, img, wrap); });
 
-    const shapeBtn = imgbar.querySelector('[data-act="shape"]');
+    const moreBtn = imgbar.querySelector('[data-act="more"]');
+    if(moreBtn) moreBtn.onclick = (e) => {
+      e.stopPropagation();
+      document.querySelectorAll(".imgbar-overflow").forEach(o => { if(o !== overflow) o.classList.remove("show"); });
+      overflow.classList.toggle("show");
+      const r = imgbar.getBoundingClientRect();
+      const lr = layer.getBoundingClientRect();
+      overflow.style.left = (r.left - lr.left) + "px";
+      overflow.style.top = (r.bottom - lr.top + 4) + "px";
+    };
+
+    const shapeBtn = overflow.querySelector('[data-act="shape"]');
     if(shapeBtn) shapeBtn.onclick = () => {
       const shapes = ["rounded","circle","square","polaroid"];
       img.shape = shapes[(shapes.indexOf(img.shape)+1) % shapes.length];
       renderImages(); markDirty();
+    };
+    const frameBtn = overflow.querySelector('[data-act="frame"]');
+    if(frameBtn) frameBtn.onclick = (e) => {
+      e.stopPropagation();
+      const existing = layer.querySelector(".frame-menu");
+      if(existing){ existing.remove(); if(existing.dataset.for === "frame-" + img.id) return; }
+      const menu = document.createElement("div");
+      menu.className = "frame-menu";
+      menu.dataset.for = "frame-" + img.id;
+      // Appended to #imglayer (a sibling of imgbar/overflow), NOT inside
+      // either — both of those use overflow-y:auto / are hidden via
+      // display toggles, and a CSS overflow axis set to auto/hidden
+      // implicitly clips the OTHER axis too, which silently hid this
+      // submenu when it lived inside a scrollable ancestor.
+      // Positioned from the trigger button's own rect (works whether that
+      // button lives in the main bar or the overflow panel) rather than
+      // img.x/imgbar.offsetWidth, which assumed a specific fixed layout.
+      const br = frameBtn.getBoundingClientRect();
+      const lr = layer.getBoundingClientRect();
+      menu.style.left = (br.right - lr.left + 6) + "px";
+      menu.style.top = (br.top - lr.top) + "px";
+      menu.innerHTML = FRAME_OPTIONS.map(f => `
+        <button type="button" data-frame="${f.value}" class="${(img.frame || "none") === f.value ? "active" : ""}">
+          <span class="fm-swatch" style="background:${f.swatch}"></span>${f.label}
+        </button>`).join("");
+      layer.appendChild(menu);
+      menu.querySelectorAll("button[data-frame]").forEach(b => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          img.frame = b.dataset.frame;
+          renderImages(); markDirty();
+        };
+      });
+      const closeOnOutside = (ev) => {
+        if(!menu.contains(ev.target) && ev.target !== frameBtn){
+          menu.remove();
+          document.removeEventListener("click", closeOnOutside, true);
+        }
+      };
+      setTimeout(() => document.addEventListener("click", closeOnOutside, true), 0);
+    };
+    const captionBtn = overflow.querySelector('[data-act="caption"]');
+    if(captionBtn) captionBtn.onclick = (e) => {
+      e.stopPropagation();
+      const existing = layer.querySelector(".frame-menu");
+      if(existing){ existing.remove(); if(existing.dataset.for === "caption-" + img.id) return; }
+      const menu = document.createElement("div");
+      menu.className = "frame-menu";
+      menu.dataset.for = "caption-" + img.id;
+      const br = captionBtn.getBoundingClientRect();
+      const lr = layer.getBoundingClientRect();
+      menu.style.left = (br.right - lr.left + 6) + "px";
+      menu.style.top = (br.top - lr.top) + "px";
+      menu.innerHTML = CAPTION_OPTIONS.map(c => `
+        <button type="button" data-caption="${c.value}" class="${(img.captionStyle || "none") === c.value ? "active" : ""}">
+          <span class="fm-swatch" style="background:${c.swatch}"></span>${c.label}
+        </button>`).join("");
+      layer.appendChild(menu);
+      menu.querySelectorAll("button[data-caption]").forEach(b => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          img.captionStyle = b.dataset.caption;
+          renderImages(); markDirty();
+          // Focus the new caption straight away so typing doesn't need an
+          // extra click — the whole point of "customizable" is fast typing.
+          if(img.captionStyle !== "none"){
+            setTimeout(() => {
+              const cap = layer.querySelector(`.float-img[data-id="${img.id}"] .cap-text`);
+              if(cap){ cap.focus(); document.execCommand && document.execCommand("selectAll", false, null); }
+            }, 0);
+          }
+        };
+      });
+      const closeOnOutside = (ev) => {
+        if(!menu.contains(ev.target) && ev.target !== captionBtn){
+          menu.remove();
+          document.removeEventListener("click", closeOnOutside, true);
+        }
+      };
+      setTimeout(() => document.addEventListener("click", closeOnOutside, true), 0);
     };
     imgbar.querySelector('[data-act="front"]').onclick = () => {
       const maxZ = Math.max(0, ...state.images.map(i=>i.z||1));
@@ -1470,40 +3241,59 @@ function renderImages(){
       renderImages(); renderSidebar(); markDirty();
     };
     imgbar.querySelector('[data-act="rot-ccw"]').onclick = () => {
-      img.rotation = ((img.rotation - 15 + 180) % 360 + 360) % 360 - 180;
+      img.rotation = ((img.rotation - 5 + 180) % 360 + 360) % 360 - 180;
       wrap.style.transform = `rotate(${img.rotation}deg)`;
       markDirty();
     };
     imgbar.querySelector('[data-act="rot-cw"]').onclick = () => {
-      img.rotation = ((img.rotation + 15 + 180) % 360 + 360) % 360 - 180;
+      img.rotation = ((img.rotation + 5 + 180) % 360 + 360) % 360 - 180;
       wrap.style.transform = `rotate(${img.rotation}deg)`;
       markDirty();
     };
-    imgbar.querySelector('[data-act="rot-reset"]').onclick = () => {
+    overflow.querySelector('[data-act="rot-reset"]').onclick = () => {
       img.rotation = 0;
       wrap.style.transform = `rotate(0deg)`;
       markDirty();
     };
-    imgbar.querySelector('[data-act="rot-90"]').onclick = () => {
+    overflow.querySelector('[data-act="rot-90"]').onclick = () => {
       img.rotation = ((img.rotation + 90 + 180) % 360 + 360) % 360 - 180;
       wrap.style.transform = `rotate(${img.rotation}deg)`;
       markDirty();
     };
-    const rmbgBtn = imgbar.querySelector('[data-act="rmbg"]');
+    const rmbgBtn = overflow.querySelector('[data-act="rmbg"]');
     if(rmbgBtn) rmbgBtn.onclick = () => removeImageBackground(img.id, rmbgBtn);
+    const transparentBtn = overflow.querySelector('[data-act="transparent"]');
+    if(transparentBtn) transparentBtn.onclick = () => {
+      img.transparentBg = !img.transparentBg;
+      renderImages(); markDirty();
+    };
+    const panBtn = imgbar.querySelector('[data-act="pan"]');
+    if(panBtn) panBtn.onclick = () => openPhotoEditor(img.id);
   });
 }
 
-function startDrag(e, img, wrap){
+function startDrag(e, img, wrap, imgbar, overflow){
   e.preventDefault();
   const startX = e.clientX, startY = e.clientY;
   const origX = img.x, origY = img.y;
+  const scale = getCanvasScale();
   wrap.setPointerCapture(e.pointerId);
   function onMove(ev){
-    img.x = origX + (ev.clientX - startX);
-    img.y = origY + (ev.clientY - startY);
+    img.x = origX + (ev.clientX - startX) / scale;
+    img.y = origY + (ev.clientY - startY) / scale;
     wrap.style.left = img.x + "px";
     wrap.style.top = img.y + "px";
+    // The toolbar/menu is a detached sibling (not a child of wrap, so it
+    // doesn't inherit the photo's rotate() transform — see rotation fix)
+    // which means it must be repositioned by hand on every drag frame,
+    // not just on the next full render, or it visibly lags behind.
+    if(imgbar){
+      imgbar.style.left = img.x + "px";
+      imgbar.style.top = (img.y + wrap.offsetHeight + 10) + "px";
+    }
+    if(overflow && overflow.classList.contains("show")){
+      overflow.classList.remove("show");
+    }
   }
   function onUp(){
     wrap.removeEventListener("pointermove", onMove);
@@ -1550,9 +3340,10 @@ function startResize(e, img, wrap){
   e.preventDefault();
   const startX = e.clientX;
   const origW = img.w;
+  const scale = getCanvasScale();
   wrap.setPointerCapture(e.pointerId);
   function onMove(ev){
-    img.w = Math.max(40, origW + (ev.clientX - startX));
+    img.w = Math.max(40, origW + (ev.clientX - startX) / scale);
     wrap.style.width = img.w + "px";
     wrap.style.height = (img.type === "sticker" || img.shape === "circle" ? img.w : img.w * 0.75) + "px";
     const emojiEl = wrap.querySelector(".sticker-emoji");
@@ -1570,15 +3361,28 @@ function startResize(e, img, wrap){
 }
 
 document.addEventListener("pointerdown", (e) => {
-  if(!e.target.closest(".float-img")){
+  if(!e.target.closest(".float-img") && !e.target.closest(".imgbar") && !e.target.closest(".imgbar-overflow") && !e.target.closest(".frame-menu")){
     selectedImageId = null;
     document.querySelectorAll(".float-img").forEach(f => f.classList.remove("selected"));
+    document.querySelectorAll(".imgbar").forEach(b => b.classList.remove("show"));
+    document.querySelectorAll(".imgbar-overflow").forEach(b => b.classList.remove("show"));
   }
 });
 
 /* =========================================================
    TOP BAR / GLOBAL ACTIONS
    ========================================================= */
+document.getElementById("undoBtn").onclick = undo;
+document.getElementById("redoBtn").onclick = redo;
+updateUndoRedoButtons();
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target.tagName || "").toLowerCase();
+  const typing = tag === "input" || tag === "textarea" || e.target.isContentEditable;
+  if(typing) return; // let normal text-editing undo/redo happen inside fields
+  if((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z"){ e.preventDefault(); undo(); }
+  else if((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))){ e.preventDefault(); redo(); }
+});
+
 document.getElementById("sampleSelect").onchange = (e) => {
   const key = e.target.value;
   if(!key) return;
@@ -1598,7 +3402,7 @@ document.getElementById("fileImport").onchange = (e) => {
       state = JSON.parse(reader.result);
       ensureDefaults();
       renderSidebar(); render(); markDirty();
-    }catch(err){ alert("Invalid JSON file."); }
+    }catch(err){ showToast("Invalid JSON file.", true); }
   };
   reader.readAsText(file);
 };
@@ -1634,11 +3438,41 @@ const GUIDE_PALETTES = [
 
 let guideState = {};
 let guideStep = 0;
-const GUIDE_STEPS = ["craft", "palette", "title", "byline", "info", "sections", "photo", "done"];
+const GUIDE_INFO_LABELS = ["Sizing", "Gauge", "Needles", "Hook", "Yarn", "Notions", "Finished Measurements", "Skill Level", "Care"];
+const GUIDE_SECTION_HEADINGS = ["Materials", "Pattern Notes", "Instructions", "Setup", "Body", "Shaping", "Finishing", "Chart", "Table", "Care Instructions", "Notes"];
+// Two distinct flows sharing one step renderer, picked by the new "mode"
+// step: "Heavy Handed" is the original full flow (palette/zany/lazy/random
+// sliders included) for someone who wants the wizard to make a lot of
+// decorative decisions for them; "Lite" skips straight from craft to the
+// actual writing (title/info/sections) for someone who just wants the
+// content-entry steps without the styling sliders. Both end on "sections",
+// now with per-section photo/chart attachments (see renderGuideStep).
+const GUIDE_STEPS_HEAVY = ["mode", "craft", "palette", "zany", "lazy", "random", "title", "byline", "info", "sections", "done"];
+const GUIDE_STEPS_LITE  = ["mode", "craft", "title", "info", "sections", "done"];
+function currentGuideSteps(){ return guideState.mode === "lite" ? GUIDE_STEPS_LITE : GUIDE_STEPS_HEAVY; }
 
 function openGuide(){
   guideState = {};
   guideStep = 0;
+  // The "info" and "sections" steps read live from state.content — fine
+  // once a user has actually started customizing, but on a fresh/untouched
+  // session state.content IS one of the built-in sample demo presets
+  // (twisted/pecan), full of realistic-looking sample text. Showing that
+  // in the wizard as if it were already filled in/answered is exactly the
+  // "default answers" bug reported — clear just the info specs and
+  // section/text blocks (leaving abbrev/toc/gallery/chart blocks alone,
+  // they weren't part of the complaint) so the wizard starts from a
+  // genuine blank slate whenever the loaded pattern still matches an
+  // unmodified demo preset's title+byline. Already-customized content
+  // (a changed title/byline) is left completely untouched.
+  const isUntouchedDemo = ["twisted", "pecan"].some(key => {
+    const p = PRESETS[key] && PRESETS[key].content;
+    return p && p.title === state.content.title && p.byline === state.content.byline;
+  });
+  if(isUntouchedDemo){
+    state.content.info = [];
+    state.content.blocks = state.content.blocks.filter(b => b.type !== "section" && b.type !== "text");
+  }
   document.getElementById("guideOverlay").style.display = "flex";
   renderGuideStep();
 }
@@ -1646,7 +3480,7 @@ function closeGuide(){
   document.getElementById("guideOverlay").style.display = "none";
 }
 function guideNext(){
-  if(guideStep < GUIDE_STEPS.length - 1){ guideStep++; renderGuideStep(); }
+  if(guideStep < currentGuideSteps().length - 1){ guideStep++; renderGuideStep(); }
   else finishGuide();
 }
 function guideBack(){
@@ -1655,18 +3489,94 @@ function guideBack(){
 function finishGuide(){
   const d = state.design;
   if(guideState.craft) state.content.title = state.content.title || (guideState.craft === "crochet" ? "My Crochet Pattern" : "My Knit Pattern");
+  if(guideState.craft) d.craft = guideState.craft === "crochet" ? "crochet" : "knitting";
   if(guideState.palette){
     const p = GUIDE_PALETTES[guideState.palette];
     Object.assign(d, {accentColor:p.accentColor, heroBg:p.heroBg, infoCardBg:p.infoCardBg, pageBg:p.pageBg, titleColor:p.titleColor, footerBg:p.footerBg, sectionBg:p.sectionBg});
   }
+
+  // Wizard re-runs should fully replace what a PREVIOUS wizard run
+  // generated, not pile on top of it — otherwise running it once at high
+  // Zany then again at low Zany leaves the old stickers stranded (exactly
+  // because the code below only ever pushes new ones, never removes old
+  // ones). Strip anything tagged fromGuide from an earlier run first;
+  // anything the user placed by hand (untagged) is left alone.
+  if(state.images) state.images = state.images.filter(img => !img.fromGuide);
+  state.content.blocks = state.content.blocks.filter(b => !b.fromGuide);
+
+  // --- Zany: decorative intensity. Picks a background pattern and
+  // scatters N random stickers across the page, scaling with the slider.
+  const zany = guideState.zany ?? 0;
+  d.heroPattern = zany < 33 ? "none" : zany < 66 ? "stripes" : "dots";
+  if(zany > 15){
+    const stickerCount = Math.round(zany / 20); // 0-5 stickers
+    if(!state.images) state.images = [];
+    for(let i=0;i<stickerCount;i++){
+      state.images.push({
+        id: mkId(), type:"sticker", emoji: STICKER_EMOJIS[Math.floor(Math.random()*STICKER_EMOJIS.length)],
+        caption:"", x: 40 + Math.random()*500, y: 120 + Math.random()*700,
+        w: 50 + Math.random()*30, rotation: Math.round(Math.random()*60-30),
+        shape:"square", z: state.images.length + 1, mode:"overlay", fromGuide: true
+      });
+    }
+  }
+
+  // --- Lazy: how much prebuilt structure to generate. Higher = more of
+  // the scaffolding a designer would otherwise have to build by hand.
+  const lazy = guideState.lazy ?? 0;
+  if(lazy > 20 && !state.content.blocks.some(b => b.type === "toc")){
+    state.content.blocks.unshift({id: mkId(), type:"toc", heading:"Table of Contents", fromGuide: true});
+  }
+  if(lazy > 40 && !state.content.blocks.some(b => b.type === "abbrev")){
+    // Keep this genuinely minimal — just the two universal basics every
+    // pattern needs (cast on, knit, purl) rather than dumping a guessed
+    // 6-term slice of the standard bank that may not even apply to this
+    // specific pattern. The user can add more from the picker themselves.
+    const craftKey = d.craft === "crochet" ? "Crochet" : "Knitting";
+    const bankItems = craftKey === "Crochet"
+      ? [{abbr:"Ch", def:"chain"}, {abbr:"Sc", def:"single crochet"}]
+      : [{abbr:"CO", def:"cast on"}, {abbr:"K", def:"knit"}, {abbr:"P", def:"purl"}];
+    state.content.blocks.push({id: mkId(), type:"abbrev", heading:"Abbreviations", columns:2, items: bankItems, fromGuide: true});
+  }
+  if(lazy > 60 && !state.content.blocks.some(b => b.heading === "Care Instructions")){
+    state.content.blocks.push({
+      id: mkId(), type:"text", heading:"Care Instructions", fromGuide: true,
+      body: "Hand wash cold in a gentle wool-safe detergent.\nDo not wring — press out excess water in a towel.\nLay flat to dry, shaped as desired; keep out of direct sun."
+    });
+  }
+  // NOTE: deliberately no longer auto-filling empty section bodies with
+  // guessed placeholder row text ("Row 1: [instructions here]...") — that
+  // was a stored, looks-already-answered default, not a real placeholder;
+  // an empty section block now shows its own "Start typing here" hint via
+  // the .body-text:empty::before CSS rule instead (app.css).
+
+  // --- Random: wildcard chaos layered on top of everything above —
+  // jitters sticker placement/rotation further and mixes up caption
+  // styles on any captioned photos, scaling with the slider.
+  const rnd = guideState.random ?? 0;
+  if(rnd > 10){
+    const intensity = rnd / 100;
+    (state.images || []).forEach(img => {
+      if(img.type === "sticker" && Math.random() < intensity){
+        img.rotation = Math.round(Math.random()*90-45);
+        img.x += (Math.random()-0.5) * 120 * intensity;
+        img.y += (Math.random()-0.5) * 120 * intensity;
+      }
+      if(img.caption && Math.random() < intensity){
+        const styles = ["classic","handwritten","banner","sticky","stamp","neon"];
+        img.captionStyle = styles[Math.floor(Math.random()*styles.length)];
+      }
+    });
+  }
+
   if(guideState.title) state.content.title = guideState.title;
   if(guideState.byline) state.content.byline = guideState.byline;
-  if(guideState.heroImg) d.heroImg = guideState.heroImg;
   closeGuide();
   renderSidebar(); render(); reflowPageBreaks(); markDirty();
 }
 function renderGuideStep(){
   const box = document.getElementById("guideBox");
+  const GUIDE_STEPS = currentGuideSteps();
   const key = GUIDE_STEPS[guideStep];
   const total = GUIDE_STEPS.length - 1; // exclude "done" from progress count
   const dots = GUIDE_STEPS.slice(0, total).map((s,i) => {
@@ -1675,9 +3585,24 @@ function renderGuideStep(){
   }).join("");
 
   let body = "";
-  if(key === "craft"){
+  const stepLabel = `<div class="guide-step-label">Step ${guideStep+1} of ${total}</div>`;
+  if(key === "mode"){
     body = `
-      <div class="guide-step-label">Step 1 of ${total}</div>
+      ${stepLabel}
+      <h2 class="guide-question">How much help do you want?</h2>
+      <div class="guide-options guide-options-wide">
+        <div class="guide-opt ${guideState.mode!=='lite'?'selected':''}" data-set="mode" data-v="heavy">
+          <div class="guide-opt-title">Heavy Handed</div>
+          <div class="guide-opt-sub">Full wizard — color palette, decorative flair, and prebuilt structure, all picked for you.</div>
+        </div>
+        <div class="guide-opt ${guideState.mode==='lite'?'selected':''}" data-set="mode" data-v="lite">
+          <div class="guide-opt-title">Lite</div>
+          <div class="guide-opt-sub">Skip the styling questions — straight to craft, title, specs, and sections.</div>
+        </div>
+      </div>`;
+  } else if(key === "craft"){
+    body = `
+      ${stepLabel}
       <h2 class="guide-question">Is this a knitting or crochet pattern?</h2>
       <div class="guide-options">
         <div class="guide-opt ${guideState.craft==='knit'?'selected':''}" data-set="craft" data-v="knit">🧶 Knitting</div>
@@ -1690,61 +3615,137 @@ function renderGuideStep(){
         <div class="pname">${p.name}</div>
       </div>`).join("");
     body = `
-      <div class="guide-step-label">Step 2 of ${total}</div>
+      ${stepLabel}
       <h2 class="guide-question">What's the color scheme?</h2>
       <div class="guide-palette-row">${swatchRows}</div>`;
+  } else if(key === "zany"){
+    const v = guideState.zany ?? 20;
+    const labels = ["Totally plain", "A little pizzazz", "Getting fun", "Pretty zany", "Maximum chaos"];
+    body = `
+      ${stepLabel}
+      <h2 class="guide-question">How zany are you feeling?</h2>
+      <p class="hint" style="margin-top:-6px;">Controls decorative background patterns (polka dots, stripes) and how many fun stickers get scattered onto the page for you.</p>
+      <div class="guide-slider-row">
+        <input type="range" class="guide-slider" id="guideZanySlider" min="0" max="100" step="1" value="${v}">
+        <div class="guide-slider-label" id="guideZanyLabel">${labels[Math.min(4, Math.floor(v/21))]}</div>
+      </div>`;
+  } else if(key === "lazy"){
+    const v = guideState.lazy ?? 30;
+    const labels = ["I'll build it myself", "Just the basics", "Do some of it for me", "Do most of it for me", "Do everything for me"];
+    body = `
+      ${stepLabel}
+      <h2 class="guide-question">How lazy are you feeling?</h2>
+      <p class="hint" style="margin-top:-6px;">Higher = more prebuilt structure: a table of contents, an abbreviations block, placeholder sections, stickers pre-positioned — all ready for you to just fill in or delete.</p>
+      <div class="guide-slider-row">
+        <input type="range" class="guide-slider" id="guideLazySlider" min="0" max="100" step="1" value="${v}">
+        <div class="guide-slider-label" id="guideLazyLabel">${labels[Math.min(4, Math.floor(v/21))]}</div>
+      </div>`;
+  } else if(key === "random"){
+    const v = guideState.random ?? 0;
+    const labels = ["Totally predictable", "A little wildcard", "Getting random", "Pretty unhinged", "Total chaos"];
+    body = `
+      ${stepLabel}
+      <h2 class="guide-question">How random are you feeling?</h2>
+      <p class="hint" style="margin-top:-6px;">Higher = more wildcard randomization layered on top of everything else — sticker rotation/placement gets wilder, caption styles get mixed up.</p>
+      <div class="guide-slider-row">
+        <input type="range" class="guide-slider" id="guideRandomSlider" min="0" max="100" step="1" value="${v}">
+        <div class="guide-slider-label" id="guideRandomLabel">${labels[Math.min(4, Math.floor(v/21))]}</div>
+      </div>`;
   } else if(key === "title"){
     body = `
-      <div class="guide-step-label">Step 3 of ${total}</div>
+      ${stepLabel}
       <h2 class="guide-question">What is the title?</h2>
       <input class="guide-input" id="guideTitleInput" placeholder="e.g. Ridgeline Cable Beanie" value="${guideState.title||''}">`;
   } else if(key === "byline"){
     body = `
-      <div class="guide-step-label">Step 4 of ${total}</div>
+      ${stepLabel}
       <h2 class="guide-question">Who's the designer? (optional)</h2>
       <input class="guide-input" id="guideBylineInput" placeholder="e.g. by Jane Doe" value="${guideState.byline||''}">
       <div class="guide-skip" id="guideSkipByline">Skip this step</div>`;
   } else if(key === "info"){
-    const rows = (state.content.info || []).map((item, i) => `
+    const infoList = state.content.info || [];
+    const rows = infoList.map((item, i) => {
+      const isCustom = !GUIDE_INFO_LABELS.includes(item.label);
+      return `
       <div class="guide-info-row">
-        <input class="guide-input guide-input-label" data-info-label="${i}" placeholder="Label" value="${escapeHtml(item.label)}">
+        <div class="guide-info-label-row">
+          <select class="guide-input guide-info-select" data-info-select="${i}">
+            ${GUIDE_INFO_LABELS.map(l => `<option value="${l}" ${!isCustom && item.label===l ? "selected":""}>${l}</option>`).join("")}
+            <option value="__custom__" ${isCustom ? "selected":""}>Custom…</option>
+          </select>
+          <input class="guide-input guide-input-label" data-info-label="${i}" placeholder="Custom label" value="${escapeHtml(item.label)}" style="${isCustom ? "" : "display:none;"}">
+          <div class="guide-reorder">
+            <button data-reorder="info-up" data-idx="${i}" title="Move up" ${i===0?"disabled":""}>↑</button>
+            <button data-reorder="info-down" data-idx="${i}" title="Move down" ${i===infoList.length-1?"disabled":""}>↓</button>
+          </div>
+        </div>
         <textarea class="guide-input guide-input-value" data-info-value="${i}" placeholder="e.g. One Size — fits 54–58 cm head circumference" rows="2">${escapeHtml(item.value)}</textarea>
-      </div>`).join("");
+      </div>`;
+    }).join("");
     body = `
-      <div class="guide-step-label">Step 5 of ${total}</div>
+      ${stepLabel}
       <h2 class="guide-question">Fill in the pattern specs</h2>
-      <p class="hint" style="margin-top:-6px;">Sizing, gauge, needles/hook, yarn — whatever applies to your pattern. These show up in the info boxes at the top of the page.</p>
+      <p class="hint" style="margin-top:-6px;">Sizing, gauge, needles/hook, yarn — whatever applies to your pattern. These show up in the info boxes at the top of the page, in this order.</p>
       <div class="guide-info-list">${rows}</div>
       <div class="guide-add-row" id="guideAddInfo">+ Add another spec</div>`;
   } else if(key === "sections"){
     const sectionBlocks = (state.content.blocks || []).filter(b => b.type === "section" || b.type === "text");
-    const rows = sectionBlocks.map(blk => {
+    const rows = sectionBlocks.map((blk, si) => {
       const idx = state.content.blocks.indexOf(blk);
+      const isCustom = !GUIDE_SECTION_HEADINGS.includes(blk.heading);
+      // A section's attached photos are any inline image anchored to this
+      // block's id (state.images, mode:"inline" — same mechanism as the
+      // block-controls "add photo" button in the Content tab). A section's
+      // "own" chart is modeled as a chart-type block immediately following
+      // it in state.content.blocks — charts are their own top-level block
+      // type (not nested inside a section), so "belongs to this section"
+      // just means "sits directly after it", same as how a designer would
+      // naturally place one by hand in the Content tab.
+      const photoCount = (state.images || []).filter(img => img.mode === "inline" && img.anchorId === blk.id).length;
+      const nextBlk = state.content.blocks[idx + 1];
+      const hasChart = nextBlk && nextBlk.type === "chart";
       return `
       <div class="guide-section-row">
-        <input class="guide-input guide-input-heading" data-sec-heading="${idx}" placeholder="Section heading" value="${escapeHtml(blk.heading)}">
-        <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Instructions for this section…" rows="3">${escapeHtml(blk.body||"")}</textarea>
+        <div class="guide-info-label-row">
+          <select class="guide-input guide-info-select" data-sec-select="${idx}">
+            ${GUIDE_SECTION_HEADINGS.map(l => `<option value="${l}" ${!isCustom && blk.heading===l ? "selected":""}>${l}</option>`).join("")}
+            <option value="__custom__" ${isCustom ? "selected":""}>Custom…</option>
+          </select>
+          <input class="guide-input guide-input-heading" data-sec-heading="${idx}" placeholder="Custom heading" value="${escapeHtml(blk.heading)}" style="${isCustom ? "" : "display:none;"}">
+          <div class="guide-reorder">
+            <button data-reorder="sec-up" data-idx="${idx}" title="Move up" ${si===0?"disabled":""}>↑</button>
+            <button data-reorder="sec-down" data-idx="${idx}" title="Move down" ${si===sectionBlocks.length-1?"disabled":""}>↓</button>
+          </div>
+        </div>
+        <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Start typing here" rows="3">${escapeHtml(blk.body||"")}</textarea>
+        <div class="guide-section-media-row">
+          <button class="guide-media-btn" data-sec-photo="${idx}" type="button">📷 ${photoCount ? `Photo added (${photoCount})` : "Add photo"}</button>
+          <button class="guide-media-btn" data-sec-chart="${idx}" type="button" ${hasChart ? "disabled" : ""}>📊 ${hasChart ? "Chart added" : "Add chart"}</button>
+        </div>
       </div>`;
     }).join("");
     body = `
-      <div class="guide-step-label">Step 6 of ${total}</div>
+      ${stepLabel}
       <h2 class="guide-question">Write your pattern sections</h2>
-      <p class="hint" style="margin-top:-6px;">Materials, instructions, finishing, care — add as many as you need. You can always restructure these later in the Content tab.</p>
+      <p class="hint" style="margin-top:-6px;">Materials, instructions, finishing, care — add as many as you need, in any order. You can always restructure these later in the Content tab.</p>
       <div class="guide-section-list">${rows || '<p class="hint">No sections yet — add your first one below.</p>'}</div>
-      <div class="guide-add-row" id="guideAddSection">+ Add a section</div>`;
-  } else if(key === "photo"){
-    body = `
-      <div class="guide-step-label">Step 7 of ${total}</div>
-      <h2 class="guide-question">Upload a hero photo (optional)</h2>
-      <div class="guide-upload" id="guidePhotoZone">
-        ${guideState.heroImg ? `<img src="${guideState.heroImg}">` : "📷 Click to upload a banner photo"}
-      </div>
-      <div class="guide-skip" id="guideSkipPhoto">Skip this step</div>`;
+      <div class="guide-add-row-group">
+        <div class="guide-add-row" id="guideAddSection">+ Add a section</div>
+        <div class="guide-add-row" id="guideAddChartSection">📊 + Add a Chart section</div>
+        <div class="guide-add-row" id="guideAddTableSection">📋 + Add a Table section</div>
+      </div>`;
   } else if(key === "done"){
     body = `
       <h2 class="guide-question">🎉 All set!</h2>
       <p class="hint" style="margin-bottom:20px;">Your pattern page is ready with your choices applied. You can fine-tune any of this later in the Style, Content, and Images tabs.</p>`;
   }
+
+  // Used to start small and only switch to the wider size once enough
+  // rows piled up (info/sections steps) — per user feedback, growing/
+  // resizing mid-flow as you add sections felt unstable ("gets wider or
+  // bigger"). Now just always wide, so it reads easily from the very
+  // first step instead of changing size underneath you as you work.
+  box.classList.add("guide-box-wide");
 
   box.innerHTML = `
     <div class="guide-progress">${key==='done' ? '' : dots}</div>
@@ -1759,6 +3760,53 @@ function renderGuideStep(){
 
   box.querySelectorAll('[data-set="craft"]').forEach(el => el.onclick = () => { guideState.craft = el.dataset.v; renderGuideStep(); });
   box.querySelectorAll('[data-set="palette"]').forEach(el => el.onclick = () => { guideState.palette = +el.dataset.v; renderGuideStep(); });
+  box.querySelectorAll('[data-set="mode"]').forEach(el => el.onclick = () => { guideState.mode = el.dataset.v; renderGuideStep(); });
+
+  const ZANY_LABELS = ["Totally plain", "A little pizzazz", "Getting fun", "Pretty zany", "Maximum chaos"];
+  const LAZY_LABELS = ["I'll build it myself", "Just the basics", "Do some of it for me", "Do most of it for me", "Do everything for me"];
+  const RANDOM_LABELS = ["Totally predictable", "A little wildcard", "Getting random", "Pretty unhinged", "Total chaos"];
+  const zanySlider = document.getElementById("guideZanySlider");
+  if(zanySlider) zanySlider.oninput = e => {
+    guideState.zany = +e.target.value;
+    document.getElementById("guideZanyLabel").textContent = ZANY_LABELS[Math.min(4, Math.floor(guideState.zany/21))];
+  };
+  const lazySlider = document.getElementById("guideLazySlider");
+  if(lazySlider) lazySlider.oninput = e => {
+    guideState.lazy = +e.target.value;
+    document.getElementById("guideLazyLabel").textContent = LAZY_LABELS[Math.min(4, Math.floor(guideState.lazy/21))];
+  };
+  const randomSlider = document.getElementById("guideRandomSlider");
+  if(randomSlider) randomSlider.oninput = e => {
+    guideState.random = +e.target.value;
+    document.getElementById("guideRandomLabel").textContent = RANDOM_LABELS[Math.min(4, Math.floor(guideState.random/21))];
+  };
+
+  box.querySelectorAll('[data-reorder]').forEach(b => {
+    b.onclick = () => {
+      const idx = +b.dataset.idx;
+      const dir = b.dataset.reorder;
+      if(dir === "info-up" || dir === "info-down"){
+        const list = state.content.info;
+        const j = dir === "info-up" ? idx-1 : idx+1;
+        if(j < 0 || j >= list.length) return;
+        [list[idx], list[j]] = [list[j], list[idx]];
+      } else {
+        // Section/text blocks live mixed in with other block types
+        // (pagebreaks, toc, abbrev, gallery, chart) at the top content
+        // level, so "up"/"down" here means "swap with the nearest OTHER
+        // section/text block", not simply idx±1 in the raw blocks array.
+        const blocks = state.content.blocks;
+        const eligible = blocks.map((b,i) => ({b,i})).filter(o => o.b.type === "section" || o.b.type === "text");
+        const pos = eligible.findIndex(o => o.i === idx);
+        const targetPos = dir === "sec-up" ? pos-1 : pos+1;
+        if(targetPos < 0 || targetPos >= eligible.length) return;
+        const otherIdx = eligible[targetPos].i;
+        [blocks[idx], blocks[otherIdx]] = [blocks[otherIdx], blocks[idx]];
+      }
+      markDirty();
+      renderGuideStep();
+    };
+  });
 
   const titleInput = document.getElementById("guideTitleInput");
   if(titleInput) titleInput.oninput = e => guideState.title = e.target.value;
@@ -1774,17 +3822,53 @@ function renderGuideStep(){
   box.querySelectorAll('[data-info-label]').forEach(inp => {
     inp.oninput = e => { state.content.info[+e.target.dataset.infoLabel].label = e.target.value; markDirty(); };
   });
+  box.querySelectorAll('[data-info-select]').forEach(sel => {
+    sel.onchange = e => {
+      const idx = +e.target.dataset.infoSelect;
+      const customInput = box.querySelector(`[data-info-label="${idx}"]`);
+      if(e.target.value === "__custom__"){
+        customInput.style.display = "";
+        customInput.value = "";
+        state.content.info[idx].label = "";
+        customInput.focus();
+      } else {
+        customInput.style.display = "none";
+        state.content.info[idx].label = e.target.value;
+      }
+      markDirty();
+    };
+  });
   box.querySelectorAll('[data-info-value]').forEach(inp => {
     inp.oninput = e => { state.content.info[+e.target.dataset.infoValue].value = e.target.value; markDirty(); };
   });
   const addInfoBtn = document.getElementById("guideAddInfo");
   if(addInfoBtn) addInfoBtn.onclick = () => {
-    state.content.info.push({label: "New Spec", value: ""});
+    // Default to the first preset label not already in use, instead of
+    // a generic "New Spec" placeholder the user has to overwrite anyway.
+    const used = state.content.info.map(i => i.label);
+    const next = GUIDE_INFO_LABELS.find(l => !used.includes(l)) || "Custom";
+    state.content.info.push({label: next, value: ""});
     renderGuideStep();
   };
 
   box.querySelectorAll('[data-sec-heading]').forEach(inp => {
     inp.oninput = e => { state.content.blocks[+e.target.dataset.secHeading].heading = e.target.value; markDirty(); };
+  });
+  box.querySelectorAll('[data-sec-select]').forEach(sel => {
+    sel.onchange = e => {
+      const idx = +e.target.dataset.secSelect;
+      const customInput = box.querySelector(`[data-sec-heading="${idx}"]`);
+      if(e.target.value === "__custom__"){
+        customInput.style.display = "";
+        customInput.value = "";
+        state.content.blocks[idx].heading = "";
+        customInput.focus();
+      } else {
+        customInput.style.display = "none";
+        state.content.blocks[idx].heading = e.target.value;
+      }
+      markDirty();
+    };
   });
   box.querySelectorAll('[data-sec-body]').forEach(inp => {
     inp.oninput = e => { state.content.blocks[+e.target.dataset.secBody].body = e.target.value; markDirty(); };
@@ -1794,24 +3878,103 @@ function renderGuideStep(){
     addBlock("section");
     renderGuideStep();
   };
-
-  const photoZone = document.getElementById("guidePhotoZone");
-  if(photoZone) photoZone.onclick = () => document.getElementById("guideHeroUpload").click();
-  const skipPhoto = document.getElementById("guideSkipPhoto");
-  if(skipPhoto) skipPhoto.onclick = () => { guideNext(); };
+  // Insert the chart directly -- NOT wrapped in an extra empty "section"
+  // block anymore. The earlier version added a blank text section headed
+  // "Chart" immediately before the real chart block, which visually read
+  // as a duplicate (both blocks display "Chart" as their heading back to
+  // back) and left a confusing empty text box above the actual chart.
+  // The chart block already has its own editable heading -- no wrapper
+  // needed. Trade-off: it won't show as a row in THIS list anymore (same
+  // as a chart added via the per-section "Add chart" button already
+  // didn't), but that's the right trade for not creating visible clutter.
+  const addChartSectionBtn = document.getElementById("guideAddChartSection");
+  if(addChartSectionBtn) addChartSectionBtn.onclick = () => {
+    addBlock("chart");
+    const chartIdx = state.content.blocks.length - 1;
+    markDirty();
+    renderGuideStep();
+    const input = document.createElement("input");
+    input.type = "file"; input.accept = "image/*";
+    input.onchange = () => setChartImageGlobal(chartIdx, input.files[0], renderGuideStep);
+    input.click();
+  };
+  // Same fix as the Chart button above — no wrapper section, just the
+  // real table block directly (it already has its own editable heading).
+  const addTableSectionBtn = document.getElementById("guideAddTableSection");
+  if(addTableSectionBtn) addTableSectionBtn.onclick = () => {
+    addBlock("table");
+    markDirty();
+    renderGuideStep();
+  };
+  box.querySelectorAll('[data-sec-photo]').forEach(btn => {
+    btn.onclick = () => {
+      const blkIdx = +btn.dataset.secPhoto;
+      const blk = state.content.blocks[blkIdx];
+      if(!blk) return;
+      const input = document.createElement("input");
+      input.type = "file"; input.accept = "image/*";
+      input.onchange = () => attachInlinePhoto(blk, input.files[0], renderGuideStep);
+      input.click();
+    };
+  });
+  box.querySelectorAll('[data-sec-chart]').forEach(btn => {
+    btn.onclick = () => {
+      const blkIdx = +btn.dataset.secChart;
+      const blk = state.content.blocks[blkIdx];
+      if(!blk) return;
+      // Inserted as a real chart block directly after this section — same
+      // data model as adding one by hand in the Content tab (see addBlock).
+      // Re-render the guide step immediately (not just after the upload
+      // completes) since inserting a block shifts every later section's
+      // index — leaving the guide showing stale indices until the file
+      // picker resolves, including the common case of the user cancelling
+      // the picker entirely (onchange never fires, so nothing else would
+      // have refreshed those rows).
+      addBlock("chart", blkIdx + 1);
+      const chartIdx = blkIdx + 1;
+      renderGuideStep();
+      const input = document.createElement("input");
+      input.type = "file"; input.accept = "image/*";
+      input.onchange = () => setChartImageGlobal(chartIdx, input.files[0], renderGuideStep);
+      input.click();
+    };
+  });
 }
-
-document.getElementById("guideHeroUpload").addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  if(!file) return;
-  const reader = new FileReader();
-  reader.onload = () => { guideState.heroImg = reader.result; renderGuideStep(); };
-  reader.readAsDataURL(file);
-});
 
 document.getElementById("btnGuideMe").onclick = openGuide;
 document.getElementById("guideOverlay").addEventListener("click", (e) => {
   if(e.target.id === "guideOverlay") closeGuide();
+});
+
+// About modal — explains the tool's actual purpose (help real makers
+// document/share designs they made themselves, NOT an AI pattern
+// generator) via a manual ℹ️ button any time, and automatically once on
+// a visitor's very first-ever visit (tracked by its own localStorage key,
+// independent of any pattern's saved state — so it still shows even if
+// someone starts from a completely blank pattern).
+const ABOUT_SEEN_KEY = "patternStudioAboutSeen";
+function openAboutModal(){ document.getElementById("aboutOverlay").style.display = "flex"; }
+function closeAboutModal(){
+  document.getElementById("aboutOverlay").style.display = "none";
+  try{ localStorage.setItem(ABOUT_SEEN_KEY, "1"); }catch(e){}
+}
+document.getElementById("btnAbout").onclick = openAboutModal;
+document.getElementById("aboutClose").onclick = closeAboutModal;
+document.getElementById("aboutCloseBtn").onclick = closeAboutModal;
+document.getElementById("aboutOverlay").addEventListener("click", (e) => {
+  if(e.target.id === "aboutOverlay") closeAboutModal();
+});
+try{
+  if(!localStorage.getItem(ABOUT_SEEN_KEY)) openAboutModal();
+}catch(e){}
+
+document.getElementById("photoEditorOverlay").addEventListener("click", (e) => {
+  if(e.target.id === "photoEditorOverlay") closePhotoEditor(false);
+});
+document.addEventListener("keydown", (e) => {
+  if(e.key === "Escape" && document.getElementById("photoEditorOverlay").style.display !== "none"){
+    closePhotoEditor(false);
+  }
 });
 
 /* =========================================================
@@ -1825,3 +3988,16 @@ window.addEventListener("orientationchange", () => setTimeout(updateGuides, 200)
 if(document.fonts && document.fonts.ready){
   document.fonts.ready.then(() => reflowPageBreaks());
 }
+// Same race as fonts above, for images: the initial pagination pass
+// measures real DOM height right after render(), but an <img> (chart
+// images especially — often the tallest element in a section) doesn't
+// necessarily have its natural size resolved at that exact instant on
+// first load, even from a data: URL. One follow-up repagination once every
+// image already in the DOM has actually finished decoding (or failed —
+// .catch(()=>{}) so one broken image doesn't block the others) self-
+// corrects any page that got a stale short-image measurement.
+Promise.all(
+  Array.from(document.querySelectorAll("img")).map(img =>
+    img.complete ? Promise.resolve() : new Promise(res => { img.addEventListener("load", res, {once:true}); img.addEventListener("error", res, {once:true}); })
+  )
+).then(() => reflowPageBreaks());

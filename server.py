@@ -20,7 +20,7 @@ import os
 
 PORT = int(os.environ.get("PORT", 8765))
 HOST = os.environ.get("HOST", "0.0.0.0")
-NO_CACHE_PATHS = ("/", "/index.html")
+NO_CACHE_PATHS = ("/", "/index.html", "/glossary.html", "/home.html")
 
 try:
     import weasyprint
@@ -38,6 +38,13 @@ class SmartCacheHandler(http.server.SimpleHTTPRequestHandler):
         else:
             # Safe to cache hard: any real content change ships under a new ?v= URL.
             self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        # Cross-origin isolation: required for SharedArrayBuffer, which the
+        # local in-browser background-removal model (@imgly/background-removal,
+        # bg-removal.mjs) needs to run its worker off the main thread. Without
+        # these two headers the browser silently falls back to a slower path
+        # (or can stall) instead of cleanly erroring, so they're set site-wide.
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
         super().end_headers()
 
     def do_POST(self):

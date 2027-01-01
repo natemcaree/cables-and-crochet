@@ -3,7 +3,16 @@
   --topbar-h: 56px;
 }
 *{box-sizing:border-box;}
-html,body{margin:0;padding:0;height:100%;}
+/* min-height (not height) is deliberate — html,body{height:100%} locks
+   their LAYOUT box to exactly the viewport height even when the actual
+   page content is much taller (which it almost always is here), and
+   that breaks position:sticky for any child: sticky's "stuck" range is
+   bounded by its flow parent's own box, not by how far you can actually
+   scroll, so the topbar would unstick the moment you scrolled past the
+   viewport's own height and just disappear off-screen with everything
+   else. min-height keeps the "fill the viewport on short pages" intent
+   without capping body's real height below its actual content. */
+html,body{margin:0;padding:0;min-height:100%;}
 body{
   font-family:'Inter', sans-serif;
   background:#e9ebee;
@@ -30,11 +39,55 @@ body{
   padding:9px 16px;border-radius:8px;cursor:pointer;letter-spacing:.2px;
 }
 .tab-btn:hover{color:#fff;background:#232330;}
-.tab-btn.active{background:#3b3bff22;box-shadow:inset 0 0 0 1px #5a5aff55;color:#c9c9ff;}
-.topbar .actions{display:flex;align-items:center;gap:10px;}
-.topbar select{
-  font-size:12.5px;padding:7px 10px;border-radius:7px;border:1px solid #3a3a46;background:#1f1f29;color:#fff;cursor:pointer;
+.tab-btn.active{
+  background:linear-gradient(120deg,#ff4f9a,#7c5cff 60%,#7dd3fc);
+  box-shadow:0 3px 12px rgba(124,92,255,.45);color:#fff;
 }
+.topbar .actions{display:flex;align-items:center;gap:10px;}
+.topbar .btn.icon-btn{
+  padding:7px 11px;font-size:16px;line-height:1;background:#1f1f29;color:#cfcfe0;border-color:#3a3a46;
+}
+.topbar .btn.icon-btn:hover{background:#2a2a36;color:#fff;}
+.topbar .btn.icon-btn:disabled{opacity:.35;cursor:not-allowed;background:#1f1f29;color:#cfcfe0;}
+/* Bring the navbar's primary CTA and controls in line with the bolder
+   accent-purple language used elsewhere now (the photo toolbar's "Edit"
+   button, caption drag handle, active tab) — flat black/plain-white
+   controls read as out of place/dated next to those.
+   Pushed further into the app's established "fun/themed over flat solid"
+   aesthetic (gradients, glow, tilt — see the frame/caption picker notes)
+   rather than just swapping one flat color for another, which reads as
+   generic/AI-template-y. */
+.topbar .btn.primary{
+  background:linear-gradient(120deg,#ff4f9a,#7c5cff 55%,#7dd3fc);
+  background-size:220% 220%; background-position:0% 50%;
+  border:none;color:#fff;font-size:14px;padding:10px 18px;
+  box-shadow:0 3px 14px rgba(124,92,255,.5);
+  animation:navGradientShift 6s ease-in-out infinite;
+  transition:transform .15s ease, box-shadow .15s ease;
+}
+.topbar .btn.primary:hover{
+  transform:translateY(-1px) scale(1.03);
+  box-shadow:0 5px 18px rgba(124,92,255,.65);
+}
+.topbar .btn.primary .pzz-sparkle{display:inline-block; animation:pzzSpin 3.5s linear infinite;}
+@keyframes navGradientShift{
+  0%,100%{background-position:0% 50%;}
+  50%{background-position:100% 50%;}
+}
+@keyframes pzzSpin{
+  0%,85%{transform:rotate(0deg) scale(1);}
+  92%{transform:rotate(15deg) scale(1.2);}
+  100%{transform:rotate(-10deg) scale(1);}
+}
+.topbar .brand{
+  cursor:default; transition:transform .25s ease;
+}
+.topbar .brand:hover{transform:rotate(-3deg) scale(1.04);}
+.topbar .btn.icon-btn{width:38px;height:38px;padding:0;font-size:17px;border-radius:9px;}
+.topbar select{
+  font-size:13px;font-weight:600;padding:9px 12px;border-radius:9px;border:1.5px solid #3a3a46;background:#1f1f29;color:#fff;cursor:pointer;
+}
+.topbar select:hover{background:#2a2a36;}
 #saveStatus{font-size:11px;color:#7fd99a;min-width:44px;}
 
 /* ===== layout ===== */
@@ -66,6 +119,14 @@ body{
 .group:not(.collapsed) .group-label{margin-bottom:10px;padding-bottom:6px;}
 .group.collapsed .group-label::after{transform:rotate(-90deg);}
 .group.collapsed > *:not(.group-label){display:none;}
+/* Groups that are just a button or two (Export's whole tab, Content's
+   quick-insert templates, etc.) don't benefit from being collapsible —
+   there's nothing worth hiding, so the arrow/click-to-expand step is pure
+   friction. Opt a group OUT of collapse with this class instead of
+   changing the collapse mechanism itself (still worth it for the
+   genuinely dense settings groups like Hero Banner/Colors & Page). */
+.group.no-collapse .group-label{cursor:default;margin-bottom:10px;padding-bottom:6px;}
+.group.no-collapse .group-label::after{display:none;}
 
 .field{margin-bottom:14px;}
 .field label{display:block;font-size:12.5px;color:#555;margin-bottom:6px;font-weight:600;}
@@ -150,21 +211,51 @@ body{
 .canvas-wrap{flex:1; padding:34px; display:flex; justify-content:center; overflow-x:auto;}
 .canvas-scale-wrap{margin:0 auto;}
 .canvas-stage{position:relative;transform-origin:top left;display:inline-block;}
+/* #canvas is now the PAGES ROOT — a flex column of real, fixed-dimension
+   `.page-box` pages ("like slides"), not a single unbounded-height page.
+   See render()'s pagination pass in app.js. */
 .canvas{
-  background:#fff;
-  box-shadow:0 2px 40px rgba(0,0,0,.12);
-  width:900px;
-  min-height:600px;
+  background:transparent;
+  box-shadow:none;
+  width:auto;
+  min-height:0;
   position:relative;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:40px;
 }
-.guides{position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:5;}
-.guide-line{
-  position:absolute;left:-1px;right:-1px;border-top:2px dashed #ff5a5a;
+.page-box{
+  background:var(--page-bg,#fff);
+  box-shadow:0 2px 40px rgba(0,0,0,.12);
+  width:var(--page-w,760px);
+  height:var(--page-h,1056px);
+  flex:0 0 auto;
+  overflow:hidden;
+  position:relative;
+  box-sizing:border-box;
 }
-.guide-label{
-  position:absolute;left:4px;top:4px;font-size:10px;background:#ff5a5a;color:#fff;
-  padding:2px 6px;border-radius:0 0 6px 0;font-weight:700;letter-spacing:.3px;
+/* Top/bottom breathing room so a page's first block never sits flush
+   against the page edge — the overflow check in render() only ever
+   measured the BOTTOM (to decide whether to push to a new page); the
+   first block on a fresh page skipped that check entirely and got zero
+   clearance. box-sizing:border-box means this eats into the existing
+   fixed page-box height rather than growing the box taller than a real
+   page. Cover stays at zero padding — it's deliberately full-bleed. */
+.page-box:not(.page-box-cover){padding:var(--page-pad,30px) 0;}
+/* Each page's own floating-photo layer (built only at export time — see
+   buildExportHtml() in app.js; the live EDITOR keeps using one shared
+   #imglayer sibling of #canvas, unchanged, for zero regression risk to
+   drag/rotate/select). Absolutely positioned within its OWN page-box,
+   which is a single non-fragmenting box by construction — this is the
+   structural fix for the old multi-page-PDF "photo vanishes" bug. */
+.page-imglayer{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:20;}
+.page-number-tag{
+  position:absolute; right:10px; bottom:6px; font-size:11px; color:#9aa0ac;
+  background:rgba(255,255,255,.75); padding:2px 8px; border-radius:20px;
+  pointer-events:none; z-index:30; font-family:sans-serif;
 }
+.guides{display:none;} /* superseded by real page-box boundaries, see updateGuides() in app.js */
 
 /* ===== hero ===== */
 .hero{padding:70px 40px;background-size:cover;background-position:center;text-align:center;position:relative;}
@@ -178,13 +269,213 @@ body{
 
 /* Full cover-page hero: dedicated first page with title + photo slots */
 .hero.hero-cover{padding:90px 50px 60px;min-height:640px;display:flex;flex-direction:column;justify-content:flex-start;}
-.page-margin-spacer{display:none;} /* only shown in print, see updatePagePrintCss() */
-.page-break-silent{display:none;} /* only shown in print, see updatePagePrintCss() */
 .hero.hero-cover h1{font-size:1.5em;margin-bottom:16px;}
 .hero.hero-cover .byline{margin-bottom:36px;}
-.cover-photos-wrap{position:relative;z-index:1;max-width:160px;margin:12px auto 0;width:100%;}
-.cover-add-photo{background:rgba(255,255,255,.15);color:rgba(255,255,255,.8);border-color:rgba(255,255,255,.4);height:auto;aspect-ratio:3/2;padding:10px;font-size:11.5px;}
-.cover-add-photo:hover{background:rgba(255,255,255,.28);border-color:#fff;color:#fff;}
+.cover-photos-wrap{display:none;} /* superseded by the fixed .floating-add-photo button */
+
+/* The add-photo control now lives OUTSIDE the document/canvas entirely —
+   fixed to the viewport so it stays in place while the canvas scrolls, and
+   clicking it drops the photo wherever the user is currently scrolled to
+   (see addFilesAtCurrentView in app.js) rather than always on the cover. */
+.floating-add-photo{
+  position:fixed; top:calc(var(--topbar-h) + 18px); right:26px; z-index:95;
+  width:46px; height:46px; display:flex; align-items:center; justify-content:center;
+  background:rgba(255,255,255,.35); border:none; border-radius:50%; padding:0; margin:0; cursor:pointer;
+  color:#2c4a6e;
+  box-shadow:0 2px 10px rgba(0,0,0,.12);
+  transition:transform .18s ease, box-shadow .18s ease, background .18s ease, color .15s ease;
+}
+.floating-add-photo svg{
+  display:block; overflow:visible;
+  filter:drop-shadow(0 1px 2px rgba(255,255,255,.75)) drop-shadow(0 1px 4px rgba(0,0,0,.18));
+}
+.floating-add-photo:hover{
+  color:#1c3650; transform:scale(1.16);
+  background:rgba(255,255,255,.55);
+  box-shadow:0 0 0 1px rgba(44,74,110,.25), 0 0 22px 6px rgba(44,74,110,.45), 0 0 34px 14px rgba(125,211,252,.35);
+}
+.floating-add-photo.open{
+  background:rgba(255,255,255,.55);
+  box-shadow:0 0 0 1px rgba(44,74,110,.25), 0 0 22px 6px rgba(44,74,110,.45);
+}
+/* Popover menu for the floating "+" — also fixed to the viewport, anchored
+   just under the button, so it opens wherever you're scrolled to rather
+   than jumping you back to document coordinates. */
+.floating-add-menu{
+  position:fixed; z-index:96; top:calc(var(--topbar-h) + 70px); right:26px;
+  background:#1c1c22; border-radius:12px; padding:6px; min-width:190px;
+  box-shadow:0 10px 30px rgba(0,0,0,.35);
+  display:flex; flex-direction:column; gap:2px;
+}
+.floating-add-menu[hidden]{display:none;}
+/* Inline emoji picker for the "+ Sticker" floating-menu option — pops up
+   right at the clicked canvas point (position:fixed, viewport coords set
+   in JS) instead of guessing one emoji, reusing the same STICKER_EMOJIS
+   grid as the Images tab. */
+.sticker-pick-popover{
+  position:fixed; z-index:1001; background:#1c1c22; border-radius:12px; padding:8px;
+  display:grid; grid-template-columns:repeat(5,1fr); gap:5px; width:190px;
+  box-shadow:0 10px 30px rgba(0,0,0,.4);
+}
+.sticker-pick-popover button{
+  font-size:20px; padding:7px 0; border:none; border-radius:8px; background:#2b2b36; cursor:pointer; line-height:1;
+}
+.sticker-pick-popover button:hover{background:#3a3a48; transform:scale(1.1);}
+/* Stitch-count inline badges */
+.stitch-badge{
+  display:inline-block; background:#1c1c22; color:#fff; font-family:'Courier Prime', monospace;
+  font-size:.85em; font-weight:700; padding:1px 7px; border-radius:5px; margin:0 2px;
+}
+/* Abbreviations block */
+.abbrev-toolbar{display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;}
+.abbrev-col-picker{display:flex; gap:2px; border:1.5px solid #e3e3e8; border-radius:8px; padding:2px;}
+.abbrev-col-btn{
+  width:24px; height:24px; border:none; border-radius:6px; background:transparent; cursor:pointer;
+  font-size:11px; font-weight:700; color:#777;
+}
+.abbrev-col-btn.active{background:#5a5aff; color:#fff;}
+.abbrev-grid{column-gap:22px;}
+.abbrev-row{
+  display:flex; align-items:baseline; gap:6px; break-inside:avoid; padding:3px 0;
+  position:relative;
+}
+.abbrev-term{font-weight:800; min-width:1.5em;}
+.abbrev-sep{color:#bbb;}
+.abbrev-def{flex:1; color:#444;}
+.abbrev-rm{
+  opacity:0; border:none; background:transparent; color:#c44; cursor:pointer; font-size:11px;
+  padding:2px; flex-shrink:0;
+}
+.abbrev-row:hover .abbrev-rm{opacity:1;}
+
+/* ===== step-by-step table block ("a step then a picture next to it") ===== */
+.steps-table{display:flex; flex-direction:column; gap:10px;}
+.steps-row{
+  display:flex; align-items:flex-start; gap:12px; position:relative;
+  padding:10px; border:1.5px solid #e3e3e8; border-radius:10px; break-inside:avoid;
+}
+.steps-num{
+  flex-shrink:0; width:26px; height:26px; border-radius:50%; background:#5a5aff; color:#fff;
+  font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center;
+  margin-top:2px;
+}
+.steps-text{flex:1; min-width:0; line-height:1.5; padding-top:3px;}
+.steps-text:empty::before{content:attr(data-placeholder); color:#aaa;}
+.steps-photo-cell{flex-shrink:0; width:120px;}
+.steps-photo-wrap{position:relative; border-radius:8px; overflow:hidden; border:1px solid #e3e3e8;}
+.steps-photo-wrap img{display:block; width:100%; height:90px; object-fit:cover;}
+.steps-photo-replace, .steps-photo-remove{
+  position:absolute; top:4px; width:22px; height:22px; border-radius:50%; border:none;
+  background:rgba(20,20,28,.75); color:#fff; font-size:11px; cursor:pointer;
+  display:flex; align-items:center; justify-content:center; opacity:0; transition:opacity .12s;
+}
+.steps-photo-replace{right:30px;}
+.steps-photo-remove{right:4px;}
+.steps-photo-wrap:hover .steps-photo-replace, .steps-photo-wrap:hover .steps-photo-remove{opacity:1;}
+.steps-photo-dropzone{
+  width:120px; height:90px; border:1.5px dashed #d0d0da; border-radius:8px; display:flex;
+  align-items:center; justify-content:center; color:#999; font-size:12px; font-weight:600; cursor:pointer;
+}
+.steps-photo-dropzone:hover{border-color:#5a5aff; color:#5a5aff; background:#f7f7ff;}
+.steps-row-rm{
+  position:absolute; top:6px; right:6px; border:none; background:transparent; color:#c44;
+  cursor:pointer; font-size:11px; opacity:0; padding:2px;
+}
+.steps-row:hover .steps-row-rm{opacity:1;}
+/* Popover for picking from the standard abbreviation bank */
+.abbrev-pick-popover{
+  position:fixed; z-index:500; width:280px; max-height:min(400px, calc(100vh - 20px)); overflow-y:auto;
+  background:#fff; border:1.5px solid #e3e3e8; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.2);
+  padding:10px;
+}
+.abbrev-pick-craft{font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#888; margin:8px 0 4px;}
+.abbrev-pick-item{display:flex; align-items:center; gap:6px; font-size:12.5px; padding:3px 2px; cursor:pointer; border-radius:5px;}
+.abbrev-pick-item:hover{background:#f3f3fa;}
+.abbrev-pick-item span{color:#777;}
+.abbrev-pick-add{margin-top:10px;}
+/* Per-block style panel — a small anchored side popover (not a full modal;
+   reverted per explicit user feedback that the full-screen-feeling modal
+   was too heavy for what's a quick, frequent edit) with minimal chrome:
+   no decorative icons, just a plain text header + a functional close (✕). */
+.block-style-popover{
+  position:fixed; z-index:500; width:240px;
+  background:#fff; border:1.5px solid #e3e3e8; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.2);
+  padding:12px;
+}
+.bsp-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#888;}
+.bsp-x{width:22px; height:22px; border:none; background:transparent; border-radius:6px; cursor:pointer; color:#888; font-size:13px; display:flex; align-items:center; justify-content:center;}
+.bsp-x:hover{background:#f0f0f4; color:#333;}
+.bsp-row{margin-bottom:12px;}
+.bsp-row label{display:block; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#888; margin-bottom:5px;}
+/* Section-type chooser popover ("+ Pattern section") */
+.section-type-popover{
+  position:fixed; z-index:500; width:250px;
+  background:#fff; border:1.5px solid #e3e3e8; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.2);
+  padding:8px; display:flex; flex-direction:column; gap:2px;
+}
+.section-type-opt{
+  display:flex; align-items:center; gap:10px; border:none; background:transparent; border-radius:8px;
+  padding:9px 10px; cursor:pointer; text-align:left; width:100%;
+}
+.section-type-opt:hover{background:#f7f7ff;}
+.sto-icon{font-size:18px; flex-shrink:0;}
+.sto-text{display:flex; flex-direction:column; min-width:0;}
+.sto-label{font-size:13.5px; font-weight:700; color:#1c1c22;}
+.sto-sub{font-size:11.5px; color:#888;}
+/* Stitch-count add popover — small, touch-friendly, replaces window.prompt() */
+.stitchcount-popover{
+  position:fixed; z-index:500; width:200px;
+  background:#fff; border:1.5px solid #e3e3e8; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.18);
+  padding:12px;
+}
+.stitchcount-popover label{display:block; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#888; margin-bottom:7px;}
+.stitchcount-popover .scp-row{display:flex; gap:7px;}
+.stitchcount-popover input{width:0; flex:1 1 auto; min-width:0; padding:8px 9px; border-radius:8px; border:1.5px solid #e3e3e8; font-size:15px;}
+.stitchcount-popover .btn.primary{flex:0 0 auto; padding:8px 14px; font-size:13px; font-weight:700;}
+.confirm-box{max-width:380px; padding:24px;}
+.confirm-box p{margin:0; font-size:15px; line-height:1.5; color:#1c1c22;}
+/* Craft type toggle (Style tab) */
+.craft-toggle{display:flex; gap:6px;}
+.craft-btn{
+  flex:1; padding:9px 4px; border:1.5px solid #e3e3e8; border-radius:9px; background:#fff;
+  font-size:12.5px; font-weight:700; color:#666; cursor:pointer; transition:all .12s;
+}
+.craft-btn.active{background:#5a5aff; border-color:#5a5aff; color:#fff;}
+.craft-btn:hover:not(.active){border-color:#5a5aff; color:#5a5aff;}
+/* Font/size legibility linter banner */
+.lint-banner{
+  background:#fff6e0; border:1.5px solid #f0d58a; border-radius:10px; padding:12px 14px;
+  font-size:12.5px; color:#7a5a00; margin-bottom:14px; display:flex; gap:8px; align-items:flex-start;
+}
+.lint-banner .lint-icon{font-size:16px; flex-shrink:0;}
+.floating-add-menu button{
+  display:flex; align-items:center; gap:10px; width:100%;
+  background:none; border:none; color:#e4e4ea; font-size:13px; font-weight:600;
+  text-align:left; padding:9px 10px; border-radius:8px; cursor:pointer;
+}
+.floating-add-menu button:hover{background:#2f2f3b; color:#fff;}
+.floating-add-menu .fam-ic{font-size:15px; line-height:1;}
+.floating-add-menu-sep{height:1px; background:#323240; margin:4px 2px;}
+
+/* Click-to-place mode, entered after picking an option from the floating
+   "+" menu: crosshair cursor over the canvas + an instruction banner, until
+   the user clicks a spot (or presses Esc to cancel). */
+body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
+.placement-banner{
+  position:fixed; top:calc(var(--topbar-h) + 14px); left:50%; transform:translateX(-50%);
+  z-index:200; background:#14141c; color:#fff; font-size:13px; font-weight:600;
+  padding:9px 18px; border-radius:999px; box-shadow:0 8px 24px rgba(0,0,0,.35);
+  pointer-events:none; white-space:nowrap;
+}
+
+.app-toast{
+  position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(16px);
+  z-index:300; max-width:480px; background:#14141c; color:#fff; font-size:13px; font-weight:600;
+  line-height:1.4; padding:12px 18px; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.4);
+  opacity:0; pointer-events:none; transition:opacity .18s ease, transform .18s ease;
+}
+.app-toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+.app-toast.error{background:#4a1418; box-shadow:0 10px 30px rgba(180,40,40,.35);}
 
 /* Banner patterns — a translucent overlay layer, fully contained inside the
    banner's own box. Uses semi-transparent white/black so it works over any
@@ -338,7 +629,7 @@ body{
 .info-wrap.style-pills .info-item{
   background:color-mix(in srgb, var(--accent,#a9644a) 12%, white);
   border:1.5px solid var(--accent,#a9644a); border-radius:999px; padding:10px 20px;
-  flex:0 0 auto; display:flex; gap:8px; align-items:baseline;
+  flex:0 1 auto; max-width:100%; box-sizing:border-box; display:flex; gap:8px; align-items:baseline; flex-wrap:wrap;
 }
 .info-wrap.style-pills .info-item label{margin:0;font-size:11px;}
 .info-wrap.style-pills .info-item .val{font-size:13px;}
@@ -347,7 +638,7 @@ body{
 .info-wrap.style-minimal .info-item{border-bottom:1px solid #eee;padding-bottom:12px;}
 
 .info-wrap.style-numbered{display:flex;flex-direction:column;gap:14px;counter-reset:infonum;}
-.info-wrap.style-numbered .info-item{display:flex;gap:14px;align-items:flex-start;counter-increment:infonum;padding-bottom:12px;border-bottom:1px solid #eee;}
+.info-wrap.style-numbered .info-item{display:flex;gap:14px;align-items:baseline;counter-increment:infonum;padding-bottom:12px;border-bottom:1px solid #eee;}
 .info-wrap.style-numbered .info-item::before{
   content:counter(infonum);flex:0 0 26px;height:26px;border-radius:50%;background:var(--accent,#333);
   color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:2px;
@@ -374,7 +665,7 @@ body{
 .info-wrap.style-split .info-item .val{text-align:right;}
 
 .info-wrap.style-tag{display:flex;flex-wrap:wrap;gap:10px;}
-.info-wrap.style-tag .info-item{background:var(--accent,#a9644a);border-radius:8px;padding:8px 14px;flex:0 0 auto;display:flex;gap:6px;align-items:baseline;}
+.info-wrap.style-tag .info-item{background:var(--accent,#a9644a);border-radius:8px;padding:8px 14px;flex:0 1 auto;max-width:100%;box-sizing:border-box;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;}
 .info-wrap.style-tag .info-item label{color:rgba(255,255,255,.75);margin:0;font-size:10px;}
 .info-wrap.style-tag .info-item .val{color:#fff;font-size:12.5px;}
 
@@ -397,11 +688,33 @@ body{
   font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;
   color:#9a9aa8;border:1.5px solid #e3e3e8;border-radius:6px;z-index:4;cursor:pointer;
 }
+.block-tag.type-section{cursor:default;}
 .block-tag.type-section{color:#3b3bdc;border-color:#c7c7ff;background:#f3f3ff;}
 .block-tag.type-text{color:#8a6d3b;border-color:#e9d9bc;background:#fdf8ef;}
+.block-tag.type-toc{color:#1f7a5c;border-color:#bfe9d9;background:#eefbf5;}
+/* Table of contents block — auto-lists other blocks by heading, see
+   renderCanvasBlocks()'s "toc" case in app.js. Links work two ways:
+   on screen they're normal jump links (native #hash scroll, no JS
+   needed); in print/PDF, target-counter(attr(href), page) — a real
+   WeasyPrint/print-CSS feature — fills in the page each link's target
+   actually landed on, with zero manual page-number bookkeeping. */
+.toc-block .block-inner{padding-top:4px;}
+.toc-list{list-style:none;margin:0;padding:0;counter-reset:toc;}
+.toc-list li{
+  counter-increment:toc; display:flex; align-items:baseline; gap:8px;
+  padding:7px 0; border-bottom:1px dashed #e3e3e8; font-size:14px;
+}
+.toc-list li::before{content:counter(toc) "."; color:#9a9aa8; font-weight:700; flex-shrink:0;}
+.toc-link{color:#333; text-decoration:none; flex:1;}
+.toc-link:hover{color:var(--accent,#5a5aff); text-decoration:underline;}
+.toc-empty{color:#999; font-style:italic; font-size:13px;}
+@media print{
+  .toc-link{color:#1c1c22;}
+  .toc-link::after{content:" " target-counter(attr(href url), page); color:#777; font-weight:600;}
+}
 .content-block .block-inner{display:flow-root;}
 .content-block.collapsed .block-inner{display:none;}
-.collapse-btn{font-size:14px !important;color:#666;}
+.collapse-btn{font-size:14px !important;color:#fff !important;}
 .content-block.collapsed{border-left-color:#8a8aff;}
 .content-block.collapsed .block-heading{margin-bottom:0;}
 .content-block.style-card .block-inner{
@@ -431,13 +744,44 @@ body{
   border:1.5px solid #e8e8ee;border-radius:8px;border-bottom:1.5px solid #e8e8ee;font-size:17px;
 }
 .content-block.style-card h2, .content-block.style-tint h2, .content-block.style-soft h2, .content-block.style-ribbontab h2{border-bottom:none;}
-.content-block .body-text{outline:none;line-height:1.75;font-size:15px;white-space:pre-wrap;}
+.content-block .body-text{outline:none;line-height:1.75;font-size:var(--body-size,15px);text-align:var(--body-align,left);white-space:pre-wrap;}
+.content-block .body-text:empty::before{content:attr(data-placeholder); opacity:.45; pointer-events:none;}
+/* Matches the floating-image toolbar (imgbar) exactly — same dark pill,
+   same button tile size/radius, same blue "Edit" accent treatment — per
+   explicit user feedback that the two per-element toolbars (photo vs.
+   section) looked like two different products side by side. */
 .block-controls{
-  position:absolute;top:28px;right:10px;display:flex;gap:4px;opacity:0;transition:opacity .15s;z-index:3;
+  position:absolute;top:8px;right:10px;display:flex;gap:5px;align-items:center;opacity:0;transition:opacity .15s,transform .15s;z-index:20;
+  background:#1c1c22;border-radius:9px;padding:5px;box-shadow:0 8px 24px rgba(0,0,0,.35);
+  transform:translateY(-2px);
 }
-.content-block:hover .block-controls{opacity:1;}
+.content-block:hover .block-controls,
+.content-block:focus-within .block-controls{opacity:1;transform:translateY(0);}
 .block-controls button{
-  width:26px;height:26px;padding:0;border-radius:7px;font-size:12px;border:1.5px solid #e3e3e8;background:#fff;cursor:pointer;
+  position:relative;min-width:32px;height:32px;padding:0 8px;border-radius:7px;font-size:15px;
+  border:none;background:#2b2b36;color:#fff;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;transition:background .12s,color .12s;
+}
+.block-controls button:hover{background:#3a3a48;}
+/* Destructive action stands out on hover, same convention used elsewhere —
+   a delete button shouldn't look identical to every other (safe,
+   reversible) action in the same row. */
+.block-controls button[data-action="blk-rm"]:hover,
+.block-controls button[data-action="rm-block"]:hover{background:#4a2424;color:#ff6b6b;}
+/* The "Edit" button carries a text label (not icon-only like its neighbors)
+   so it needs auto width instead of the square icon-button size, and the
+   exact same filled blue accent as imgbar's own .ib-edit button. */
+.block-controls button[data-action="blk-style"]{
+  width:auto;font-size:14px;font-weight:800;letter-spacing:.02em;background:#5a5aff;color:#fff;gap:5px;
+}
+.block-controls button[data-action="blk-style"]:hover{background:#4747e6;}
+/* Icon-only buttons in this row need more than the native title tooltip to
+   read as clear/fast at this small size — same instant-tooltip pattern
+   already used on the floating-image toolbar (imgbar). */
+.block-controls button[title]:hover::after{
+  content:attr(title);position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);
+  background:#14141c;color:#fff;font-size:11px;font-weight:600;line-height:1.3;
+  white-space:nowrap;padding:5px 9px;border-radius:6px;pointer-events:none;z-index:60;
 }
 .add-block-row{text-align:center;padding:24px;max-width:720px;margin:0 auto;}
 
@@ -455,8 +799,21 @@ body{
 }
 .gallery-dropzone:hover, .gallery-dropzone.dragover{border-color:#5a5aff;color:#5a5aff;background:#f7f7ff;}
 
-.chart-image-wrap{position:relative;text-align:center;}
-.chart-image-wrap img{max-width:100%;border:1px solid #e3e3e8;border-radius:8px;}
+.chart-image-wrap{position:relative;text-align:center;margin:0 auto;}
+.chart-image-wrap.align-left{margin:0 auto 0 0;}
+.chart-image-wrap.align-right{margin:0 0 0 auto;}
+.chart-align-row{display:flex; gap:4px; justify-content:center; margin-bottom:8px;}
+.chart-align-row button{
+  width:26px; height:24px; border:1.5px solid #e3e3e8; background:#fff; border-radius:6px;
+  font-size:12px; color:#777; cursor:pointer;
+}
+.chart-align-row button:hover{border-color:#b5b5ff;}
+.chart-align-row button.active{border-color:#5a5aff;background:#f0f0ff;color:#3b3bdc;}
+.chart-image-wrap img{max-width:100%;max-height:60vh;object-fit:contain;border:1px solid #e3e3e8;border-radius:8px;}
+.chart-resize-handle{
+  position:absolute;right:-6px;bottom:-6px;width:16px;height:16px;border-radius:50%;
+  background:#5a5aff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:ew-resize;
+}
 .chart-replace, .chart-remove{
   position:absolute;top:8px;border:none;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;
   font-size:11px;padding:5px 9px;cursor:pointer;
@@ -493,25 +850,297 @@ body{
 }
 .float-img img{width:100%;height:100%;display:block;object-fit:cover;}
 .sticker-emoji{width:100%;height:100%;display:flex;align-items:center;justify-content:center;line-height:1;user-select:none;}
-.float-img.shape-rounded img{border-radius:14px;}
-.float-img.shape-circle img{border-radius:50%;}
+.photo-clip{position:relative;width:100%;height:100%;overflow:hidden;}
+.float-img.shape-rounded .photo-clip{border-radius:14px;}
+.float-img.shape-circle .photo-clip{border-radius:50%;}
 .float-img.shape-polaroid{background:#fff;padding:10px 10px 32px;box-shadow:0 6px 20px rgba(0,0,0,.18);}
-.float-img.shape-square img, .float-img.shape-original img{border-radius:0;}
+/* New "interesting" shapes via clip-path — applied to .photo-clip so the
+   frame decorations (which wrap the whole .float-img) stay rectangular
+   and unaffected, same separation-of-concerns as the existing rounded/
+   circle shapes above. clip-path doesn't support border-radius-style
+   anti-aliasing softness the way border-radius does, so these read a
+   little more graphic/sticker-like than photographic — intentional,
+   matches the "fun/themed" aesthetic this app already leans into. */
+.float-img.shape-hexagon .photo-clip{clip-path:polygon(25% 0%,75% 0%,100% 50%,75% 100%,25% 100%,0% 50%);}
+.float-img.shape-star .photo-clip{clip-path:polygon(50% 0%,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);}
+.float-img.shape-heart .photo-clip{clip-path:polygon(50% 15%, 61% 2%, 78% 0%, 91% 10%, 98% 25%, 96% 42%, 85% 58%, 50% 90%, 15% 58%, 4% 42%, 2% 25%, 9% 10%, 22% 0%, 39% 2%);}
+.float-img.shape-blob .photo-clip{border-radius:62% 38% 55% 45% / 45% 55% 45% 55%;}
+.float-img.shape-arch .photo-clip{border-radius:50% 50% 0 0 / 30% 30% 0 0;}
+/* A frame brings its own border/mat — when one is active, drop the
+   polaroid card's own white padding so the frame sits flush against the
+   photo edge instead of stacking a second (white) mat behind the frame's
+   own border, which left an odd gap between frame and photo. */
+.float-img.shape-polaroid:not(.frame-none){background:none;padding:0;box-shadow:none;}
+.float-img.shape-square .photo-clip, .float-img.shape-original .photo-clip{border-radius:0;}
+
+/* Decorative photo frames — independent of "shape" (which controls the crop/
+   card style), these add a border treatment around the photo itself. Picked
+   from the 🖼️ dropdown in the image toolbar. */
+.float-img.frame-none{}
+.float-img.frame-gold{
+  border:10px solid #d4af37;
+  border-image:linear-gradient(135deg, #b8860b, #f5e3a1, #b8860b) 1;
+  box-shadow:0 5px 20px rgba(0,0,0,.32);
+}
+.float-img.frame-wood{
+  border:12px solid #8b5a2b;
+  box-shadow:inset 0 0 0 3px #d9b382, 0 5px 18px rgba(0,0,0,.28);
+}
+/* Stitched: a dashed "yarn" ring echoing the site's own craft theme. */
+.float-img.frame-stitched{
+  position:relative; border:8px solid #fff; box-shadow:0 5px 18px rgba(0,0,0,.22);
+}
+.float-img.frame-stitched::after{
+  content:""; position:absolute; inset:4px; pointer-events:none; border-radius:inherit;
+  border:3px dashed #ff4f9a;
+}
+/* Washi tape: two colorful taped corners, like sticking a photo in a scrapbook. */
+.float-img.frame-washi{position:relative; box-shadow:0 5px 18px rgba(0,0,0,.22);}
+.float-img.frame-washi::before, .float-img.frame-washi::after{
+  content:""; position:absolute; width:46px; height:18px; pointer-events:none;
+  background:repeating-linear-gradient(45deg, rgba(255,255,255,.85) 0 6px, rgba(255,111,165,.85) 6px 12px);
+  box-shadow:0 2px 6px rgba(0,0,0,.25); opacity:.92;
+}
+.float-img.frame-washi::before{top:-5px; left:-7px; transform:rotate(-40deg);}
+.float-img.frame-washi::after{bottom:-5px; right:-7px; transform:rotate(-40deg);
+  background:repeating-linear-gradient(45deg, rgba(255,255,255,.85) 0 6px, rgba(125,211,252,.85) 6px 12px);}
+/* Neon: a glowing pink-to-blue ring instead of a hard painted border. */
+.float-img.frame-neon{
+  border:4px solid #fff;
+  box-shadow:0 0 0 2px #ff4f9a, 0 0 18px 4px rgba(255,79,154,.55), 0 0 32px 12px rgba(125,211,252,.4);
+}
+/* Shape + frame combine fine, but a circle crop only makes sense with a
+   frame that's also round; square/rounded/polaroid frames pair best with
+   the rectangular frame styles, so round the frame border too when circle
+   is active. */
+.float-img.shape-circle.frame-gold, .float-img.shape-circle.frame-wood,
+.float-img.shape-circle.frame-stitched, .float-img.shape-circle.frame-neon{border-radius:50%;}
+.float-img.shape-circle.frame-stitched::after{border-radius:50%;}
+/* "Make transparent" — strips the shape/frame's own opaque backing (e.g. the
+   polaroid card's white mat) so a background-removed photo's real
+   transparency shows through instead of being masked by it. */
+.float-img.bg-transparent{background:transparent !important;}
+
+/* Same frame treatments, applied to INLINE (text-wrapping) photos too —
+   "edit it with the same photo editor" should mean the same visual
+   results are reachable, not just a subset (zoom/rotate/shape) of what
+   overlay photos get. Listed as extra selectors on the existing rules
+   rather than a full duplicate block, so the two can never drift apart
+   if a frame style gets tweaked later. */
+.inline-img-wrap.frame-gold{
+  border:10px solid #d4af37;
+  border-image:linear-gradient(135deg, #b8860b, #f5e3a1, #b8860b) 1;
+  box-shadow:0 5px 20px rgba(0,0,0,.32);
+}
+.inline-img-wrap.frame-wood{
+  border:12px solid #8b5a2b;
+  box-shadow:inset 0 0 0 3px #d9b382, 0 5px 18px rgba(0,0,0,.28);
+}
+.inline-img-wrap.frame-stitched{
+  position:relative; border:8px solid #fff; box-shadow:0 5px 18px rgba(0,0,0,.22);
+}
+.inline-img-wrap.frame-stitched::after{
+  content:""; position:absolute; inset:4px; pointer-events:none; border-radius:inherit;
+  border:3px dashed #ff4f9a;
+}
+.inline-img-wrap.frame-washi{position:relative; box-shadow:0 5px 18px rgba(0,0,0,.22);}
+.inline-img-wrap.frame-washi::before, .inline-img-wrap.frame-washi::after{
+  content:""; position:absolute; width:46px; height:18px; pointer-events:none;
+  background:repeating-linear-gradient(45deg, rgba(255,255,255,.85) 0 6px, rgba(255,111,165,.85) 6px 12px);
+  box-shadow:0 2px 6px rgba(0,0,0,.25); opacity:.92;
+}
+.inline-img-wrap.frame-washi::before{top:-5px; left:-7px; transform:rotate(-40deg);}
+.inline-img-wrap.frame-washi::after{bottom:-5px; right:-7px; transform:rotate(-40deg);
+  background:repeating-linear-gradient(45deg, rgba(255,255,255,.85) 0 6px, rgba(125,211,252,.85) 6px 12px);}
+.inline-img-wrap.frame-neon{
+  border:4px solid #fff;
+  box-shadow:0 0 0 2px #ff4f9a, 0 0 18px 4px rgba(255,79,154,.55), 0 0 32px 12px rgba(125,211,252,.4);
+}
+.inline-img-wrap.shape-circle.frame-gold, .inline-img-wrap.shape-circle.frame-wood,
+.inline-img-wrap.shape-circle.frame-stitched, .inline-img-wrap.shape-circle.frame-neon{border-radius:50%;}
+.inline-img-wrap.shape-circle.frame-stitched::after{border-radius:50%;}
+.inline-img-wrap.bg-transparent{background:transparent !important;}
+
+/* On-photo caption — part of the photo's own presentation (sits inside
+   .float-img, so it rotates with it), not editor chrome like the toolbar.
+   Text comes straight from typing into it; "bubble" mimics a chat bubble.
+   Structure: .img-caption (outer) only ever POSITIONS + drag-translates;
+   .cap-inner (the actual visible card/text) carries all visual styling
+   AND rotation. Keeping translate and rotate on separate elements (rather
+   than one combined transform) matters: composing them on the same box
+   means the drag-translate gets re-expressed in the ROTATED element's own
+   axes, so past a few degrees of tilt (or on styles with a big built-in
+   tilt like the -45° banner) dragging stops tracking the cursor and only
+   seems to move along one skewed direction. */
+.img-caption{
+  position:absolute; z-index:5;
+  transform:translate(var(--capdx,0px), var(--capdy,0px));
+}
+.cap-inner{
+  font-family:'Inter', sans-serif; line-height:1.3; word-break:break-word;
+  transform:rotate(var(--caprot,0deg)); display:inline-block; position:relative;
+}
+.cap-text{outline:none; cursor:text; display:inline-block;}
+.cap-text:empty::before{content:attr(data-placeholder); opacity:.6;}
+.cap-grip{
+  position:absolute; top:-13px; left:-13px; width:26px; height:26px; border-radius:50%;
+  background:#5a5aff; color:#fff; font-size:13px; display:flex; align-items:center; justify-content:center;
+  cursor:grab; opacity:.95; z-index:6; box-shadow:0 2px 8px rgba(0,0,0,.4), 0 0 0 2px rgba(255,255,255,.85);
+}
+.cap-grip:hover{opacity:1; transform:scale(1.12);}
+.cap-grip:active{cursor:grabbing;}
+.cap-rotate-handle{
+  position:absolute; top:-13px; right:-13px; width:26px; height:26px; border-radius:50%;
+  background:#1c1c22; color:#fff; font-size:13px; display:flex; align-items:center; justify-content:center;
+  cursor:ew-resize; opacity:.85; z-index:6; box-shadow:0 2px 8px rgba(0,0,0,.4), 0 0 0 2px rgba(255,255,255,.7);
+}
+.cap-rotate-handle:hover{opacity:1; transform:scale(1.1);}
+.img-caption.style-label{left:0; right:0; top:100%; margin-top:10px;}
+.img-caption.style-label .cap-inner{
+  display:block; text-align:center; font-size:13px; color:#333; background:rgba(255,255,255,.92);
+  padding:5px 10px; border-radius:6px; box-shadow:0 2px 10px rgba(0,0,0,.15);
+}
+.img-caption.style-bubble{top:-16px; right:-12px; max-width:170px;}
+.img-caption.style-bubble .cap-inner{
+  display:block; text-align:left; font-size:12.5px; font-weight:600; color:#fff;
+  background:var(--accent,#ff4f9a); padding:9px 13px; border-radius:16px 16px 4px 16px;
+  box-shadow:0 5px 16px rgba(0,0,0,.25);
+}
+.img-caption.style-bubble .cap-inner::after{
+  content:""; position:absolute; bottom:-8px; right:16px;
+  border:8px solid transparent; border-top-color:var(--accent,#ff4f9a); border-bottom:0;
+}
+/* Corner banner — a diagonal ribbon/sash across the photo's corner. */
+.img-caption.style-banner{top:10px; left:-20px; width:110px;}
+.img-caption.style-banner .cap-inner{
+  display:block; width:100%; text-align:center;
+  transform:rotate(calc(-45deg + var(--caprot,0deg)));
+  background:linear-gradient(90deg,#ff4f9a,#7dd3fc); color:#fff;
+  font-weight:700; font-size:11px; letter-spacing:.02em; padding:4px 0;
+  box-shadow:0 3px 10px rgba(0,0,0,.3);
+}
+.img-caption.style-banner .cap-grip{top:-14px; left:50%; transform:translateX(-50%) rotate(45deg);}
+/* Sticky note — a slightly tilted yellow note with a folded corner. */
+.img-caption.style-sticky{top:-12px; right:-18px; width:120px;}
+.img-caption.style-sticky .cap-inner{
+  display:block; transform:rotate(calc(4deg + var(--caprot,0deg)));
+  background:#fff59d; color:#3a3a1a; font-family:'Caveat', cursive; font-size:19px;
+  padding:10px 12px 16px; box-shadow:0 5px 12px rgba(0,0,0,.28);
+}
+.img-caption.style-sticky .cap-inner::after{
+  content:""; position:absolute; bottom:0; right:0; width:0; height:0;
+  border-style:solid; border-width:0 0 14px 14px; border-color:transparent transparent rgba(0,0,0,.18) transparent;
+}
+/* Postage stamp — dashed border, typewriter font, slight tilt. */
+.img-caption.style-stamp{top:-14px; left:-16px;}
+.img-caption.style-stamp .cap-inner{
+  display:block; transform:rotate(calc(-6deg + var(--caprot,0deg)));
+  background:#fffdf5; color:#333; font-family:'Courier Prime', monospace; font-size:11px;
+  padding:6px 10px; border:2px dashed #999; box-shadow:0 3px 9px rgba(0,0,0,.22);
+}
+/* Neon sign — glowing text, no background box. */
+.img-caption.style-neon{
+  bottom:-36px; left:50%;
+  transform:translate(var(--capdx,0px), var(--capdy,0px)) translateX(-50%);
+}
+.img-caption.style-neon .cap-inner{
+  display:block; font-family:'Pacifico', cursive; font-size:21px; color:#fff; text-align:center;
+  text-shadow:0 0 6px #ff4f9a, 0 0 16px #ff4f9a, 0 0 26px #7dd3fc;
+}
+.img-caption.style-neon .cap-grip{background:rgba(0,0,0,.5);}
 .float-img.selected{outline:2px solid #5a5aff;outline-offset:3px;}
+/* Caption move/rotate handles only need to be visible while the photo is
+   actively selected — otherwise they sit on screen permanently even after
+   clicking away, adding clutter. Scoped to the real canvas (#imglayer)
+   only: the photo editor modal's stage never gets a .selected class (it's
+   not part of the click-to-select system) and its handles should always
+   show there since that's the dedicated editing view. */
+#imglayer .float-img:not(.selected) .cap-grip,
+#imglayer .float-img:not(.selected) .cap-rotate-handle{display:none;}
 .float-img .handle{
   position:absolute;width:26px;height:26px;background:#5a5aff;border:3px solid #fff;border-radius:50%;
   right:-13px;bottom:-13px;cursor:nwse-resize;display:none;touch-action:none;
 }
 .float-img.selected .handle{display:block;}
-.float-img .imgbar{
-  position:absolute;top:-34px;left:0;display:none;gap:4px;background:#1c1c22;padding:4px;border-radius:8px;
+/* The toolbar is NOT nested inside .float-img anymore — it used to inherit
+   the image's own rotate() transform and visibly spin/tilt along with it,
+   which made it unusable past a few degrees of rotation. It's appended as
+   an unrotated sibling in the same (#imglayer) coordinate space instead,
+   positioned from the same img.x/img.y the image itself uses, and toggled
+   via .show rather than a CSS descendant-of-.selected rule. */
+.imgbar{
+  position:absolute;z-index:1000;display:none;gap:5px;align-items:center;background:#1c1c22;padding:5px;border-radius:9px;
+  pointer-events:auto;box-shadow:0 8px 24px rgba(0,0,0,.35);
 }
-.float-img.selected .imgbar{display:flex;}
-.float-img .imgbar button{
-  width:30px;height:30px;border:none;background:#2b2b36;color:#fff;border-radius:6px;font-size:13px;cursor:pointer;
+.imgbar.show{display:flex;}
+.imgbar button{
+  position:relative;width:36px;height:36px;border:none;background:#2b2b36;color:#fff;border-radius:7px;font-size:16px;cursor:pointer;
 }
-.float-img .imgbar button[data-act="rot-reset"]{width:auto;padding:0 8px;font-size:11px;}
-.float-img .imgbar button:hover{background:#3a3a48;}
+.imgbar button:hover{background:#3a3a48;}
+.imgbar button[data-act="del"]:hover{background:#c0392b;}
+.imgbar button[data-act="more"]{font-weight:900;letter-spacing:-1px;font-size:18px;}
+.imgbar button.active{background:#5a5aff;}
+/* The primary action — bigger than everything else, labeled with a word
+   (not an icon), so it reads as the obvious "main thing to press." */
+.imgbar button.ib-edit{
+  width:auto;height:40px;padding:0 18px;font-size:14px;font-weight:800;letter-spacing:.02em;
+  background:#5a5aff;border-radius:8px;
+}
+.imgbar button.ib-edit:hover{background:#4747e6;}
+/* Icon-only buttons need more than the native title tooltip to read as
+   clear/fast — instant CSS tooltip using the existing title attribute. */
+.imgbar button[title]:hover::after{
+  content:attr(title); position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%);
+  background:#111; color:#fff; font-size:11px; font-weight:600; padding:4px 8px; border-radius:5px;
+  white-space:nowrap; pointer-events:none; z-index:1002;
+}
+/* Overflow panel ("⋯ More") — everything besides the few key actions in
+   the compact main bar. Reuses the icon+word row treatment the user liked
+   once it was no longer the WHOLE toolbar sitting open on every selection. */
+.imgbar-overflow{
+  position:absolute;z-index:1000;display:none;flex-direction:column;gap:2px;background:#1c1c22;padding:6px;
+  border-radius:10px;pointer-events:auto;max-height:260px;overflow-y:auto;min-width:148px;
+  box-shadow:0 8px 24px rgba(0,0,0,.35);
+}
+.imgbar-overflow.show{display:flex;}
+.imgbar-overflow button{
+  position:relative;display:flex;align-items:center;gap:8px;width:100%;border:none;background:#2b2b36;
+  color:#fff;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;padding:7px 9px;text-align:left;
+}
+.imgbar-overflow .ib-icon{font-size:14px;width:18px;flex-shrink:0;text-align:center;}
+.imgbar-overflow button:hover{background:#3a3a48;}
+.imgbar-overflow button.active{background:#5a5aff;}
+.imgbar-overflow::-webkit-scrollbar{width:7px;}
+.imgbar-overflow::-webkit-scrollbar-thumb{background:#3a3a48;border-radius:4px;}
+/* Per-image frame dropdown, opened from the 🖼️ button. Appended to
+   #imglayer (a sibling of imgbar, not a child) and positioned via inline
+   left/top set in JS — see the frame/caption button handlers for why. */
+.frame-menu{
+  position:absolute; z-index:1001; pointer-events:auto; background:#1c1c22; border-radius:10px; padding:5px; min-width:150px;
+  box-shadow:0 10px 26px rgba(0,0,0,.4); display:flex; flex-direction:column; gap:1px;
+}
+.frame-menu button{
+  display:flex; align-items:center; gap:8px; width:100%; background:none; border:none;
+  color:#e4e4ea; font-size:12.5px; font-weight:600; text-align:left; padding:7px 9px;
+  border-radius:7px; cursor:pointer;
+}
+.frame-menu button:hover{background:#2f2f3b; color:#fff;}
+.frame-menu button.active{background:#3b3bff33; color:#c9c9ff;}
+.frame-menu .fm-swatch{width:14px; height:14px; border-radius:4px; flex-shrink:0; border:1px solid rgba(255,255,255,.3);}
+/* Instant, clearly-labeled tooltips for the icon-only toolbar — relying on
+   the browser's native title tooltip alone was too slow/subtle to make each
+   icon's purpose obvious at a glance. */
+.imgbar button[title]:hover::after{
+  content:attr(title);
+  position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);
+  background:#14141c;color:#fff;font-size:11px;font-weight:600;line-height:1.3;
+  white-space:nowrap;padding:5px 9px;border-radius:6px;pointer-events:none;z-index:60;
+  box-shadow:0 4px 12px rgba(0,0,0,.35);
+}
+.imgbar button[title]:hover::before{
+  content:"";position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);
+  border:5px solid transparent;border-top-color:#14141c;pointer-events:none;z-index:60;
+}
 .float-img .caption{
   text-align:center;font-size:11.5px;color:#777;margin-top:4px;outline:none;
 }
@@ -544,6 +1173,16 @@ body{
 .inline-img-wrap{margin-bottom:10px;position:relative;}
 .inline-img-wrap.float-left{float:left;margin:4px 18px 12px 0;}
 .inline-img-wrap.float-right{float:right;margin:4px 0 12px 18px;}
+/* Center = explicitly NOT a float — sits on its own full-width line, text
+   above/below it instead of wrapping around it (a floated element can't
+   itself be centered with margin:auto, since floats shrink-wrap and then
+   hug whichever side they're floated to). */
+.inline-img-wrap.float-center{float:none;clear:both;margin:10px auto;display:block;}
+/* Clips a zoomed (focalZoom>1, via the shared Photo Editor) image back to
+   its box — sized by the unscaled img's own width+auto-height (CSS
+   transform doesn't affect layout), so this works without needing an
+   explicit height the way the overlay-photo .photo-clip does. */
+.inline-photo-clip{position:relative;overflow:hidden;}
 .inline-img-wrap img{display:block;width:100%;height:auto;}
 .inline-img-wrap.shape-rounded img{border-radius:12px;}
 .inline-img-wrap.shape-circle img{border-radius:50%;aspect-ratio:1/1;object-fit:cover;}
@@ -565,8 +1204,56 @@ body{
   width:28px;height:28px;border:none;background:#2b2b36;color:#fff;border-radius:6px;font-size:13px;cursor:pointer;
 }
 .inline-img-toolbar button:hover{background:#3a3a48;}
+.inline-img-toolbar button.active{background:#5a5aff;}
+/* Same treatment as the overlay-photo toolbar's .ib-edit (imgbar) — a
+   labeled, wider, blue-accent button so "open the full editor" reads as
+   the main action, not just another same-weight icon in the row. */
+.inline-img-toolbar button.ib-edit{
+  width:auto;padding:0 10px;font-size:11px;font-weight:800;letter-spacing:.02em;background:#5a5aff;
+}
+.inline-img-toolbar button.ib-edit:hover{background:#4747e6;}
 
 /* ===== print ===== */
+/* Mirrors the @media print hide-list below (editor-only chrome: block
+   toolbars/controls, add-row prompts, badges, popovers). Toggled on <body>
+   transiently by simulatePageBreaks() (app.js) while it measures block
+   positions with getBoundingClientRect() to predict where content will
+   land on the page once exported. Root cause this fixes: these elements
+   are real, visible, height-taking DOM nodes in the live editor (an
+   abbrev block's toolbar + an info section's "+ Add info field" row alone
+   are ~100px) but are display:none in the ACTUAL exported PDF — measuring
+   with them visible under-counts how much real per-page space is left,
+   so the heuristic was firing an unnecessary auto-inserted page break
+   (simulatePageBreaks()'s 150px "would look orphaned" safety margin) that
+   the real WeasyPrint render never needed, stranding ~60% of a page blank
+   and shoving the next block to the following page. This was being
+   mistaken for a WeasyPrint/CSS-fragmentation pagination bug — it wasn't;
+   it's a client-side prediction drift between the editor's rendered DOM
+   and the exported PDF's actual DOM. Do NOT touch the real @media print
+   block below to "fix" this — that block is correct and already fragile
+   (see its own comments); this is a separate, screen-only measurement aid. */
+body.sim-print-measure [data-action],
+body.sim-print-measure .block-controls,
+body.sim-print-measure .rm,
+body.sim-print-measure .add-info-row,
+body.sim-print-measure .add-block-row,
+body.sim-print-measure .imgbar,
+body.sim-print-measure .handle,
+body.sim-print-measure .gallery-rm,
+body.sim-print-measure .gallery-dropzone,
+body.sim-print-measure .chart-replace,
+body.sim-print-measure .chart-remove,
+body.sim-print-measure .inline-resize-handle,
+body.sim-print-measure .inline-img-toolbar,
+body.sim-print-measure .floating-add-photo,
+body.sim-print-measure .floating-add-menu,
+body.sim-print-measure .placement-banner,
+body.sim-print-measure .app-toast,
+body.sim-print-measure .frame-menu,
+body.sim-print-measure .block-tag{
+  display:none !important;
+}
+
 @media print{
   *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;color-adjust:exact !important;}
   .topbar,.sidebar,.canvas-wrap{padding:0 !important;}
@@ -590,9 +1277,11 @@ body{
   .info-item{break-inside:avoid;}
   .content-block h2, .pattern-section h2{break-after:avoid;}
   .content-block .body-text, .pattern-section .body-text{orphans:3;widows:3;}
+  .content-block .body-text:empty::before{display:none !important;}
   .pagebreak-marker{break-after:page !important;border:none !important;margin:0 !important;padding:0 !important;height:0 !important;line-height:0 !important;}
   .pagebreak-marker span{display:none;}
-  [data-action],.block-controls,.rm,.add-info-row,.add-block-row,.imgbar,.handle,.gallery-rm,.gallery-dropzone,.chart-replace,.chart-remove,.inline-resize-handle,.inline-img-toolbar{display:none !important;}
+  [data-action],.block-controls,.rm,.add-info-row,.add-block-row,.imgbar,.handle,.gallery-rm,.gallery-dropzone,.chart-replace,.chart-remove,.inline-resize-handle,.inline-img-toolbar,.floating-add-photo,.floating-add-menu,.placement-banner,.app-toast,.frame-menu,.cap-grip,.cap-rotate-handle{display:none !important;}
+  .float-img.selected{outline:none !important;}
 }
 
 @media (max-width:860px){
@@ -610,13 +1299,64 @@ body{
   display:flex;align-items:center;justify-content:center;padding:20px;
 }
 .modal-box{
-  background:#fff;border-radius:16px;width:520px;max-width:100%;max-height:88vh;overflow-y:auto;
-  padding:30px 32px;box-shadow:0 20px 60px rgba(0,0,0,.3);
+  background:#fff;border-radius:16px;width:520px;max-width:100%;max-height:92vh;overflow-y:auto;
+  padding:30px 32px;box-shadow:0 20px 60px rgba(0,0,0,.3);transition:width .2s;
 }
+/* Bumped up per explicit feedback ("still hard to see and type into") --
+   760px read as cramped once a pattern has several sections each with
+   their own heading-select + textarea + media-row stacked in view. */
+.modal-box.guide-box-wide{width:920px;}
+.about-box{position:relative;}
 .guide-progress{display:flex;gap:6px;margin-bottom:22px;}
 .guide-progress .dot{flex:1;height:5px;border-radius:3px;background:#e8e8ee;}
 .guide-progress .dot.done{background:#5a5aff;}
 .guide-progress .dot.current{background:#9a9aff;}
+
+/* ===== Photo editor modal ===== */
+.photo-editor-box{
+  width:700px;max-width:100%;padding:0;display:flex;flex-direction:column;
+}
+.pe-header{
+  display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #eee;
+}
+.pe-header h3{margin:0;font-size:16px;}
+.pe-close{
+  border:none;background:#f1f1f6;width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:13px;color:#555;
+}
+.pe-close:hover{background:#e3e3ea;}
+.pe-body{display:flex;gap:24px;padding:22px;}
+.pe-stage-wrap{flex:1;display:flex;flex-direction:column;align-items:center;}
+.pe-stage{
+  position:relative;margin:0 auto;background:#f4f4f8;
+}
+.pe-stage img{width:100%;height:100%;display:block;object-fit:cover;}
+.pe-hint{font-size:12px;color:#888;margin:12px 0 0;text-align:center;}
+.pe-controls{width:230px;flex-shrink:0;display:flex;flex-direction:column;}
+.pe-label{font-size:12px;font-weight:700;color:#444;display:flex;justify-content:space-between;margin-bottom:6px;}
+.pe-controls input[type="range"]{width:100%;}
+.pe-style-grid{display:flex;flex-direction:column;gap:3px;}
+.pe-style-grid button{
+  display:flex;align-items:center;gap:8px;width:100%;background:#fafafc;border:1.5px solid #eee;
+  color:#333;font-size:12.5px;font-weight:600;text-align:left;padding:8px 10px;border-radius:8px;cursor:pointer;
+}
+.pe-style-grid button:hover{background:#f0f0f8;}
+.pe-style-grid button.active{background:#5a5aff1a;border-color:#5a5aff;color:#3a3aff;}
+.pe-select{
+  width:100%;background:#fafafc;border:1.5px solid #eee;color:#333;font-size:13px;font-weight:600;
+  padding:9px 10px;border-radius:8px;cursor:pointer;appearance:none;
+  background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="%23888"><path d="M5 7l5 5 5-5z"/></svg>');
+  background-repeat:no-repeat;background-position:right 10px center;
+}
+.pe-select:hover{background-color:#f0f0f8;}
+.pe-select:focus{outline:none;border-color:#5a5aff;}
+.pe-text-input{
+  width:100%;background:#fafafc;border:1.5px solid #eee;color:#333;font-size:13px;font-weight:600;
+  padding:9px 10px;border-radius:8px;box-sizing:border-box;
+}
+.pe-text-input:focus{outline:none;border-color:#5a5aff;}
+.pe-caption-input{margin-top:10px; text-align:center;}
+.pe-footer{display:flex;justify-content:flex-end;gap:10px;padding:16px 22px;border-top:1px solid #eee;}
+.pe-footer .btn{width:auto;padding:9px 20px;}
 .guide-step-label{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#9a9aa8;font-weight:700;margin-bottom:6px;}
 .guide-question{font-size:21px;font-weight:700;margin:0 0 18px;color:#1c1c22;}
 .guide-options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px;}
@@ -626,6 +1366,13 @@ body{
 }
 .guide-opt:hover{border-color:#b5b5ff;}
 .guide-opt.selected{border-color:#5a5aff;background:#f0f0ff;color:#3b3bdc;}
+/* Mode-select step ("Heavy Handed" vs "Lite") reuses .guide-opt but needs
+   room for a title + a one-line description, not just a short centered
+   label like craft/palette do. */
+.guide-options-wide .guide-opt{text-align:left;}
+.guide-opt-title{font-size:16px;font-weight:800;margin-bottom:4px;}
+.guide-opt-sub{font-size:12.5px;font-weight:500;color:#777;line-height:1.4;}
+.guide-opt.selected .guide-opt-sub{color:#5a5ae0;}
 .guide-palette-row{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:8px;}
 .guide-palette{
   border:2px solid #e3e3e8;border-radius:12px;padding:12px;cursor:pointer;display:flex;flex-direction:column;gap:8px;background:#fafafc;
@@ -635,8 +1382,13 @@ body{
 .guide-palette .swatches{display:flex;gap:4px;}
 .guide-palette .swatches span{width:19px;height:19px;border-radius:5px;display:inline-block;flex-shrink:0;}
 .guide-palette .pname{font-size:12.5px;font-weight:600;color:#444;}
+.guide-slider-row{padding:20px 4px 4px;}
+.guide-slider{width:100%; height:6px; accent-color:#5a5aff; cursor:pointer;}
+.guide-slider-label{
+  margin-top:14px; text-align:center; font-size:16px; font-weight:800; color:#3b3bdc;
+}
 .guide-input{
-  width:100%;padding:12px 14px;border:1.5px solid #e3e3e8;border-radius:10px;font-size:16px;margin-bottom:8px;
+  width:100%;padding:13px 15px;border:1.5px solid #e3e3e8;border-radius:10px;font-size:17px;margin-bottom:8px;
 }
 .guide-input:focus{outline:none;border-color:#6a6aff;}
 .guide-upload{
@@ -649,12 +1401,31 @@ body{
 .guide-skip:hover{color:#5a5aff;}
 .guide-input-label, .guide-input-heading{font-weight:700;}
 textarea.guide-input{resize:vertical;font-family:inherit;}
-.guide-info-list, .guide-section-list{max-height:280px;overflow-y:auto;padding-right:4px;margin-bottom:10px;}
+.guide-info-list, .guide-section-list{max-height:440px;overflow-y:auto;padding-right:4px;margin-bottom:10px;}
 .guide-info-row, .guide-section-row{
   border:1.5px solid #ececf2;border-radius:10px;padding:12px;margin-bottom:10px;background:#fafafc;
 }
 .guide-info-row .guide-input:last-child, .guide-section-row .guide-input:last-child{margin-bottom:0;}
+.guide-info-label-row{display:flex; gap:8px; margin-bottom:8px;}
+.guide-info-label-row .guide-info-select{flex:0 0 150px; font-weight:700;}
+.guide-info-label-row .guide-input-label{flex:1; margin-bottom:0;}
+.guide-reorder{display:flex; flex-direction:column; gap:2px; flex-shrink:0;}
+.guide-reorder button{
+  width:24px; height:17px; border:1.5px solid #e3e3e8; background:#fff; border-radius:5px; cursor:pointer;
+  font-size:10px; line-height:1; color:#666; padding:0;
+}
+.guide-reorder button:hover:not(:disabled){border-color:#5a5aff; color:#5a5aff;}
+.guide-reorder button:disabled{opacity:.3; cursor:default;}
 .guide-add-row{
   border:1.5px dashed #d0d0da;border-radius:10px;padding:10px;text-align:center;color:#888;cursor:pointer;font-size:13px;font-weight:600;
 }
 .guide-add-row:hover{border-color:#5a5aff;color:#5a5aff;background:#f7f7ff;}
+.guide-add-row-group{display:flex;gap:8px;}
+.guide-add-row-group .guide-add-row{flex:1;}
+.guide-section-media-row{display:flex; gap:8px; margin-top:8px;}
+.guide-media-btn{
+  flex:1; border:1.5px solid #e3e3e8; background:#fff; border-radius:8px; padding:7px 10px;
+  font-size:12.5px; font-weight:600; color:#555; cursor:pointer; text-align:center;
+}
+.guide-media-btn:hover:not(:disabled){border-color:#5a5aff; color:#5a5aff; background:#f7f7ff;}
+.guide-media-btn:disabled{color:#3b3bdc; background:#f0f0ff; border-color:#c6c6ff; cursor:default;}
