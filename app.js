@@ -389,9 +389,38 @@ function pickImageFile(onFile, multiple){
   if(multiple) input.multiple = true;
   input.style.cssText = "position:fixed;left:-9999px;width:1px;height:1px;opacity:0;";
   document.body.appendChild(input);
+  let settled = false;
+  // "I added a chart in the wizard on mobile then I couldn't scroll in
+  // the wizard anymore" -- two separate iOS Safari issues compound here:
+  // (1) this input only ever got removed inside onchange, so CANCELING
+  // the native picker (no file chosen) left an orphaned <input> sitting
+  // in the DOM forever; (2) iOS Safari is known to leave the page/modal
+  // scroll-locked after a native file-picker sheet closes, whether or
+  // not a file was actually chosen, until something forces a reflow.
+  // window "focus" fires reliably when the native sheet dismisses either
+  // way (pick or cancel), so use it as the cleanup/un-stick trigger
+  // instead of relying solely on onchange.
+  const cleanup = () => {
+    if(settled) return;
+    settled = true;
+    input.remove();
+    window.removeEventListener("focus", onWindowFocus);
+    // Nudge any scrollable guide-box/sidebar by 1px and back — forces
+    // iOS Safari to recompute whether the container can scroll again,
+    // rather than staying stuck at whatever scroll state it froze at.
+    requestAnimationFrame(() => {
+      document.querySelectorAll(".guide-info-list, .guide-section-list, .modal-box, #sidebar").forEach(el => {
+        const y = el.scrollTop;
+        el.scrollTop = y + 1;
+        el.scrollTop = y;
+      });
+    });
+  };
+  const onWindowFocus = () => setTimeout(cleanup, 300);
+  window.addEventListener("focus", onWindowFocus);
   input.onchange = () => {
     onFile(multiple ? input.files : input.files[0]);
-    input.remove();
+    cleanup();
   };
   input.click();
 }
