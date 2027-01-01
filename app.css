@@ -349,25 +349,20 @@ body{
 .abbrev-pick-item:hover{background:#f3f3fa;}
 .abbrev-pick-item span{color:#777;}
 .abbrev-pick-add{margin-top:10px;}
-/* Per-block style modal (font size/family/color + list formatting) —
-   matches the Photo Editor modal's shell (.modal-overlay/.modal-box,
-   .pe-header/.pe-close/.pe-footer) exactly, rather than a small lightweight
-   popover with plain native-looking controls, per explicit user feedback
-   that section-editing felt like a different, less-designed product than
-   photo-editing. The thin gradient top stripe reuses the exact same
-   pink→purple→blue gradient already established on the topbar's primary
-   button (see .topbar .btn.primary) — the one signature "flair" treatment
-   this app already has, rather than inventing a new color language. */
-.block-style-box{padding:0; overflow:visible;}
-.modal-box.block-style-box{padding:0;}
-.block-style-box::before{
-  content:""; display:block; height:5px; border-radius:16px 16px 0 0;
-  background:linear-gradient(120deg,#ff4f9a,#7c5cff 55%,#7dd3fc);
-  background-size:220% 220%; animation:navGradientShift 6s ease-in-out infinite;
+/* Per-block style panel — a small anchored side popover (not a full modal;
+   reverted per explicit user feedback that the full-screen-feeling modal
+   was too heavy for what's a quick, frequent edit) with minimal chrome:
+   no decorative icons, just a plain text header + a functional close (✕). */
+.block-style-popover{
+  position:fixed; z-index:500; width:240px;
+  background:#fff; border:1.5px solid #e3e3e8; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.2);
+  padding:12px;
 }
-.bsp-body{padding:20px 22px;}
-.bsp-row{margin-bottom:16px;}
-.bsp-row label{display:block; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#888; margin-bottom:7px;}
+.bsp-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#888;}
+.bsp-x{width:22px; height:22px; border:none; background:transparent; border-radius:6px; cursor:pointer; color:#888; font-size:13px; display:flex; align-items:center; justify-content:center;}
+.bsp-x:hover{background:#f0f0f4; color:#333;}
+.bsp-row{margin-bottom:12px;}
+.bsp-row label{display:block; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#888; margin-bottom:5px;}
 /* Stitch-count add popover — small, touch-friendly, replaces window.prompt() */
 .stitchcount-popover{
   position:fixed; z-index:500; width:200px;

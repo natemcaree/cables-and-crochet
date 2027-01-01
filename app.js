@@ -1027,74 +1027,82 @@ function toggleListPrefix(blk, makeNumbered){
   }).join("\n");
 }
 function openBlockStylePanel(anchorBtn, blkIdx){
+  document.querySelectorAll(".block-style-popover").forEach(p => p.remove());
   const blk = state.content.blocks[blkIdx];
   if(!blk) return;
-  const overlay = document.getElementById("blockStyleOverlay");
-  const box = document.getElementById("blockStyleBox");
+  const r = anchorBtn.getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "block-style-popover";
+  const popWidth = 240;
+  pop.style.left = Math.min(Math.max(8, r.left), window.innerWidth - popWidth - 8) + "px";
+  const estHeight = 300;
+  const top = (r.bottom + 8 + estHeight <= window.innerHeight) ? r.bottom + 8 : Math.max(8, r.top - estHeight - 8);
+  pop.style.top = top + "px";
   const size = blk.styleFontSize || state.design.bodySize || 15;
-  box.innerHTML = `
-    <div class="pe-header">
-      <h3>🎨 Edit Section Style</h3>
-      <button class="pe-close" id="bspClose" title="Close">✕</button>
+  pop.innerHTML = `
+    <div class="bsp-head">
+      <span>Section style</span>
+      <button class="bsp-x" id="bspClose" title="Close" type="button">✕</button>
     </div>
-    <div class="bsp-body">
-      <div class="bsp-row">
-        <label>🔠 Font size</label>
-        <div class="field-row"><input type="range" id="bspSize" min="12" max="30" step="1" value="${size}"><span class="valtag" id="bspSizeVal">${size}px</span></div>
-      </div>
-      <div class="bsp-row">
-        <label>🖋️ Font</label>
-        <select class="pe-select" id="bspFont"><option value="">(page default)</option>${FONT_OPTIONS.map(f => `<option value="${f.value}" ${blk.styleFontFamily===f.value?"selected":""}>${f.label}</option>`).join("")}</select>
-      </div>
-      <div class="bsp-row">
-        <label>🎨 Color</label>
-        <div id="bspColorMount"></div>
-      </div>
-      <div class="bsp-row">
-        <label>📋 List formatting</label>
-        <div class="btn-row">
-          <button class="btn" id="bspBullets" type="button">• Bullets</button>
-          <button class="btn" id="bspNumbers" type="button">1. Numbers</button>
-        </div>
+    <div class="bsp-row">
+      <label>Size</label>
+      <div class="field-row"><input type="range" id="bspSize" min="12" max="30" step="1" value="${size}"><span class="valtag" id="bspSizeVal">${size}px</span></div>
+    </div>
+    <div class="bsp-row">
+      <label>Font</label>
+      <select class="pe-select" id="bspFont"><option value="">(page default)</option>${FONT_OPTIONS.map(f => `<option value="${f.value}" ${blk.styleFontFamily===f.value?"selected":""}>${f.label}</option>`).join("")}</select>
+    </div>
+    <div class="bsp-row">
+      <label>Color</label>
+      <div id="bspColorMount"></div>
+    </div>
+    <div class="bsp-row">
+      <label>List</label>
+      <div class="btn-row">
+        <button class="btn" id="bspBullets" type="button">• Bullets</button>
+        <button class="btn" id="bspNumbers" type="button">1. Numbers</button>
       </div>
     </div>
-    <div class="pe-footer">
-      <button class="btn" id="bspReset" type="button">Reset to page defaults</button>
-      <button class="btn block primary" id="bspDone" type="button">Done</button>
-    </div>
+    <button class="btn block" id="bspReset" type="button" style="margin-top:2px;">Reset to default</button>
   `;
-  const sizeSlider = box.querySelector("#bspSize");
-  const sizeVal = box.querySelector("#bspSizeVal");
+  document.body.appendChild(pop);
+  const sizeSlider = pop.querySelector("#bspSize");
+  const sizeVal = pop.querySelector("#bspSizeVal");
   sizeSlider.oninput = () => {
     blk.styleFontSize = +sizeSlider.value;
     sizeVal.textContent = sizeSlider.value + "px";
     render(); markDirty();
   };
-  box.querySelector("#bspFont").onchange = (e) => {
+  pop.querySelector("#bspFont").onchange = (e) => {
     blk.styleFontFamily = e.target.value || undefined;
     render(); markDirty();
   };
-  mountColor(box.querySelector("#bspColorMount"), blk.styleColor || "#1c1c22", v => {
+  mountColor(pop.querySelector("#bspColorMount"), blk.styleColor || "#1c1c22", v => {
     blk.styleColor = v;
     render(); markDirty();
   });
-  box.querySelector("#bspBullets").onclick = () => {
+  pop.querySelector("#bspBullets").onclick = () => {
     toggleListPrefix(blk, false);
     render(); markDirty(); reflowPageBreaks();
   };
-  box.querySelector("#bspNumbers").onclick = () => {
+  pop.querySelector("#bspNumbers").onclick = () => {
     toggleListPrefix(blk, true);
     render(); markDirty(); reflowPageBreaks();
   };
-  box.querySelector("#bspReset").onclick = () => {
+  pop.querySelector("#bspReset").onclick = () => {
     delete blk.styleFontSize; delete blk.styleFontFamily; delete blk.styleColor;
     render(); markDirty();
-    overlay.style.display = "none";
+    pop.remove();
   };
-  const close = () => { overlay.style.display = "none"; };
-  box.querySelector("#bspClose").onclick = close;
-  box.querySelector("#bspDone").onclick = close;
-  overlay.style.display = "flex";
+  pop.querySelector("#bspClose").onclick = () => pop.remove();
+  setTimeout(() => {
+    document.addEventListener("pointerdown", function closeOnce(ev){
+      if(!ev.target.closest(".block-style-popover") && !ev.target.closest('[data-action="blk-style"]')){
+        pop.remove();
+        document.removeEventListener("pointerdown", closeOnce);
+      }
+    });
+  }, 0);
 }
 
 // Shared by the normal server-PDF export and the experimental large-print
@@ -1554,7 +1562,7 @@ function render(){
         ${collapseBtn}
         <button data-action="blk-photo" data-idx="${i}" title="Add progress photo">🖼️</button>
         ${blk.type === "section" && state.design.craft !== "knitting" ? `<button data-action="blk-stitchcount" data-idx="${i}" title="Add a stitch-count tag to the end of this section">🪝</button>` : ""}
-        <button data-action="blk-style" data-idx="${i}" title="Edit text style — size, font, color, lists">🎨 Edit</button>
+        <button data-action="blk-style" data-idx="${i}" title="Edit text style — size, font, color, lists">Edit</button>
         <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
         <button data-action="blk-down" data-idx="${i}" title="Move down">↓</button>
         <button data-action="blk-rm" data-idx="${i}" title="Delete">✕</button>
