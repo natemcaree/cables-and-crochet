@@ -194,6 +194,14 @@ function ensureDefaults(){
   if(!state.images) state.images = [];
   if(!state.content.blocks) state.content.blocks = [];
   if(!state.content.coverPhotos) state.content.coverPhotos = [];
+  // Body text used to be stored/edited as plain text only (copy-pasting
+  // bold text from Canva/Word/Docs always lost the bold) -- migrate every
+  // section/text block's body to the new <br>-for-newlines, limited-
+  // inline-HTML-allowed representation exactly once. Safe to call every
+  // load: migrateBodyToHtml() is itself idempotent via the _htmlBody flag.
+  state.content.blocks.forEach(blk => {
+    if(blk.type === "section" || blk.type === "text") migrateBodyToHtml(blk);
+  });
   // Retroactive contrast fix for patterns saved before this check existed
   // (or whose heroBg was changed through a path that predates the
   // auto-flip on the color picker below) — below a 3:1 ratio the text is
@@ -310,6 +318,68 @@ function loadState(){
   catch(e){ return null; }
 }
 function escapeHtml(s){ return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+// Strips pasted HTML (from Canva, Word, Google Docs, etc) down to a tiny
+// safe whitelist -- bold/italic/underline + line breaks -- discarding
+// everything else (fonts, colors, absolute positioning, spans, classes,
+// images) while KEEPING the text content of every stripped element, and
+// converting block-level elements (div/p/li) to line breaks so multi-
+// paragraph pastes don't collapse into one run-on line. This is what lets
+// "paste this bold text from Canva" actually keep the bold instead of
+// losing all formatting the way plain innerText extraction would.
+const INLINE_HTML_ALLOWED_TAGS = new Set(["B","STRONG","I","EM","U","BR"]);
+function sanitizeInlineHtml(html){
+  const container = document.createElement("div");
+  container.innerHTML = html;
+  const walk = (node) => {
+    Array.from(node.childNodes).forEach(child => {
+      if(child.nodeType === Node.TEXT_NODE) return;
+      if(child.nodeType !== Node.ELEMENT_NODE){ child.remove(); return; }
+      const tag = child.tagName;
+      const isBlock = /^(DIV|P|LI|H[1-6]|BLOCKQUOTE)$/.test(tag);
+      walk(child); // recurse BEFORE unwrapping, so nested allowed tags survive
+      if(INLINE_HTML_ALLOWED_TAGS.has(tag)){
+        // Keep the tag itself, but strip every attribute (style, class,
+        // href, data-*, ...) -- only the tag name/semantics are trusted.
+        Array.from(child.attributes).forEach(a => child.removeAttribute(a.name));
+      } else {
+        // Unwrap: replace the element with its own (already-cleaned)
+        // children, adding a trailing <br> for block-level elements so
+        // paragraph/list boundaries still read as separate lines.
+        const frag = document.createDocumentFragment();
+        while(child.firstChild) frag.appendChild(child.firstChild);
+        if(isBlock) frag.appendChild(document.createElement("br"));
+        child.replaceWith(frag);
+      }
+    });
+  };
+  walk(container);
+  return container.innerHTML;
+}
+// One-time per-block conversion from the OLD plain-text body model (a
+// bare string, newlines as "\n") to the new HTML-capable one (newlines as
+// <br>, with inline formatting tags allowed) -- existing saved patterns
+// keep reading correctly without a migration screen or data loss; any
+// NEW edit just naturally starts producing/keeping real <b>/<i> tags.
+function migrateBodyToHtml(blk){
+  if(blk._htmlBody) return;
+  blk.body = escapeHtml(blk.body || "").replace(/\n/g, "<br>");
+  blk._htmlBody = true;
+}
+// The Guide wizard edits a section's body in a plain <textarea> (can't
+// show bold/italic anyway, and native <textarea> line breaks are real
+// "\n" characters, not <br> tags) while the main canvas edits the SAME
+// field as rich HTML with <br> newlines — these two convert between the
+// two representations so editing in either place stays in sync instead
+// of one of them showing literal "<br>" text or losing line breaks.
+function htmlBodyToPlainText(html){
+  return (html || "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/?(b|strong|i|em|u)>/gi, "")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+}
+function plainTextToHtmlBody(text){
+  return escapeHtml(text || "").replace(/\n/g, "<br>");
+}
 let __toastTimer = null;
 function showToast(message, isError){
   let el = document.getElementById("appToast");
@@ -1145,20 +1215,25 @@ function openStitchCountPicker(anchorBtn, blkIdx){
 // button), so per-line toggling on every non-blank line is the simplest
 // reliable behavior. Clicking again removes the prefix it just added
 // (detected by checking every non-blank line already matches); switching
-// from one list type to the other replaces the old prefix.
+// from one list type to the other replaces the old prefix. Body is now
+// <br>-delimited HTML (see migrateBodyToHtml) rather than "\n"-delimited
+// plain text — splits/joins on <br> instead, but otherwise unchanged;
+// the bullet/number prefix itself is always added as plain text right at
+// the start of a line, never INSIDE any inline <b>/<i> tag that line may
+// contain, so this stays safe regardless of what formatting is present.
 function toggleListPrefix(blk, makeNumbered){
-  const lines = blk.body.split("\n");
-  const nonBlank = lines.filter(l => l.trim());
+  const lines = blk.body.split(/<br\s*\/?>/i);
+  const nonBlank = lines.filter(l => l.replace(/<[^>]+>/g, "").trim());
   const already = nonBlank.length && nonBlank.every(l => makeNumbered ? /^\d+\.\s/.test(l.trim()) : /^•\s/.test(l.trim()));
   let n = 0;
   blk.body = lines.map(l => {
     const t = l.trim();
-    if(!t) return l;
+    if(!t.replace(/<[^>]+>/g, "").trim()) return l;
     const stripped = t.replace(/^(?:•|\d+\.)\s*/, "");
     if(already) return stripped;
     n++;
     return makeNumbered ? `${n}. ${stripped}` : `• ${stripped}`;
-  }).join("\n");
+  }).join("<br>");
 }
 // Top-level so both the normal Content-tab chart dropzone AND the Guide
 // wizard's section row (which has its own "add chart" button) can share
@@ -1831,7 +1906,7 @@ function render(){
       <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
       <div class="block-inner">
         ${inlineHtml}
-        <div class="body-text" contenteditable="true" data-bind="content.blocks.${i}.body" data-placeholder="${escapeHtml(sectionBodyPlaceholder(blk.heading))}" style="${blockStyleInline(blk)}">${escapeHtml(blk.body).replace(/\[(\d+)\s*sts?\]/gi, '<span class="stitch-badge">[$1 sts]</span>')}</div>
+        <div class="body-text" contenteditable="true" data-bind="content.blocks.${i}.body" data-bind-html="true" data-placeholder="${escapeHtml(sectionBodyPlaceholder(blk.heading))}" style="${blockStyleInline(blk)}">${(blk.body || "").replace(/\[(\d+)\s*sts?\]/gi, '<span class="stitch-badge">[$1 sts]</span>')}</div>
       </div>
     </div>`;
     blockChunks.push({html, idx:i});
@@ -2003,6 +2078,17 @@ function refreshGuideIfOpen(){
 function wireContentEvents(){
   document.querySelectorAll("[data-bind]").forEach(elm => {
     elm.addEventListener("input", () => {
+      if(elm.hasAttribute("data-bind-html")){
+        // Rich-text-capable field (section/text body): save the actual
+        // markup, not innerText, so bold/italic/underline survive —
+        // sanitized down to the same tiny whitelist a paste goes
+        // through, so typing/formatting via any path (native browser
+        // contenteditable shortcuts, paste, undo/redo) always lands in
+        // the same safe shape.
+        setPath(state, elm.getAttribute("data-bind"), sanitizeInlineHtml(elm.innerHTML));
+        markDirty();
+        return;
+      }
       let text = elm.innerText.replace(/\n$/, "");
       if(elm.getAttribute("data-bind") === "content.footer.email"){
         text = text.replace(/^✉\s*/, "").replace(/\(click to add contact email\)/,"").trim();
@@ -2010,6 +2096,26 @@ function wireContentEvents(){
       setPath(state, elm.getAttribute("data-bind"), text);
       markDirty();
     });
+    // Rich-text fields: intercept paste so formatting from an external
+    // app (Canva, Word, Google Docs, etc) survives instead of getting
+    // flattened to plain text — the single biggest complaint this fixes.
+    // Reads clipboard HTML when present (falls back to plain text),
+    // strips it to the same safe whitelist sanitizeInlineHtml() always
+    // enforces, then inserts it at the caret via execCommand (still
+    // broadly supported in Chromium/WebKit despite being "deprecated";
+    // there's no equally simple non-deprecated caret-aware HTML-insert
+    // primitive, and this runs entirely inside a contenteditable we
+    // already sanitize on every input anyway).
+    if(elm.hasAttribute("data-bind-html")){
+      elm.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const html = e.clipboardData.getData("text/html");
+        const plain = e.clipboardData.getData("text/plain");
+        const safe = html ? sanitizeInlineHtml(html) : escapeHtml(plain).replace(/\n/g, "<br>");
+        document.execCommand("insertHTML", false, safe);
+        elm.dispatchEvent(new Event("input", {bubbles:true}));
+      });
+    }
     // re-measure page breaks once the user is done editing this field — not on every
     // keystroke (would fight the cursor), but whenever a paragraph's height may have changed.
     if(elm.getAttribute("data-bind").startsWith("content.blocks.")){
@@ -2416,7 +2522,7 @@ function addBlock(type, atIdx){
     // add/remove-row controls are immediately visible and obvious, rather
     // than an empty shell with no rows to point at.
     : type === "table" ? {id:mkId(), type:"table", heading:"Steps", rows:[{text:"", image:null}, {text:"", image:null}]}
-    : {id:mkId(), type, heading: type==="section" ? "New Section" : "New Text Block", body: ""};
+    : {id:mkId(), type, heading: type==="section" ? "New Section" : "New Text Block", body: "", _htmlBody: true};
   if(atIdx === undefined || atIdx === null || atIdx < 0 || atIdx > state.content.blocks.length){
     state.content.blocks.push(blk);
   } else {
@@ -3835,7 +3941,7 @@ function renderGuideStep(){
           <input class="guide-input guide-input-heading" data-sec-heading="${idx}" placeholder="Custom heading" value="${escapeHtml(blk.heading)}" style="${isCustom ? "" : "display:none;"}">
           ${reorderHtml}
         </div>
-        <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Start typing here" rows="6">${escapeHtml(blk.body||"")}</textarea>
+        <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Start typing here" rows="6">${escapeHtml(htmlBodyToPlainText(blk.body||""))}</textarea>
         <div class="guide-section-media-row">
           <button class="guide-media-btn" data-sec-bullets="${idx}" type="button" title="Toggle bullet list">• Bullets</button>
           <button class="guide-media-btn" data-sec-numbers="${idx}" type="button" title="Toggle numbered list">1. Numbers</button>
@@ -4039,7 +4145,7 @@ function renderGuideStep(){
     };
   });
   box.querySelectorAll('[data-sec-body]').forEach(inp => {
-    inp.oninput = e => { state.content.blocks[+e.target.dataset.secBody].body = e.target.value; markDirty(); };
+    inp.oninput = e => { state.content.blocks[+e.target.dataset.secBody].body = plainTextToHtmlBody(e.target.value); markDirty(); };
   });
   const addSectionBtn = document.getElementById("guideAddSection");
   if(addSectionBtn) addSectionBtn.onclick = () => {
