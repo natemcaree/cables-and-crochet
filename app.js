@@ -3505,7 +3505,24 @@ function closeGuide(){
   document.getElementById("guideOverlay").style.display = "none";
 }
 function guideNext(){
-  if(guideStep < currentGuideSteps().length - 1){ guideStep++; renderGuideStep(); }
+  if(guideStep < currentGuideSteps().length - 1){
+    guideStep++;
+    // Entering the sections step for the first time with nothing in it
+    // yet: pre-seed a "Materials" section rather than leaving an empty
+    // list where the first thing someone adds is a generic "New Section"
+    // -- per explicit feedback that right after Sizing/Gauge/Needles/
+    // Yarn, the natural next thing in a pattern is Materials, not a
+    // blank unlabeled section.
+    if(currentGuideSteps()[guideStep] === "sections"){
+      const hasAnySection = (state.content.blocks || []).some(b => b.type === "section" || b.type === "text");
+      if(!hasAnySection){
+        addBlock("section");
+        const idx = state.content.blocks.length - 1;
+        state.content.blocks[idx].heading = "Materials";
+      }
+    }
+    renderGuideStep();
+  }
   else finishGuide();
 }
 function guideBack(){
@@ -3784,6 +3801,8 @@ function renderGuideStep(){
         </div>
         <textarea class="guide-input guide-input-body" data-sec-body="${idx}" placeholder="Start typing here" rows="6">${escapeHtml(blk.body||"")}</textarea>
         <div class="guide-section-media-row">
+          <button class="guide-media-btn" data-sec-bullets="${idx}" type="button" title="Toggle bullet list">• Bullets</button>
+          <button class="guide-media-btn" data-sec-numbers="${idx}" type="button" title="Toggle numbered list">1. Numbers</button>
           <button class="guide-media-btn" data-sec-photo="${idx}" type="button">📷 ${photoCount ? `Photo added (${photoCount})` : "Add photo"}</button>
           <button class="guide-media-btn" data-sec-chart="${idx}" type="button" ${hasChart ? "disabled" : ""}>📊 ${hasChart ? "Chart added" : "Add chart"}</button>
         </div>
@@ -4010,6 +4029,24 @@ function renderGuideStep(){
       input.type = "file"; input.accept = "image/*";
       input.onchange = () => attachInlinePhoto(blk, input.files[0], renderGuideStep);
       input.click();
+    };
+  });
+  box.querySelectorAll('[data-sec-bullets]').forEach(btn => {
+    btn.onclick = () => {
+      const blk = state.content.blocks[+btn.dataset.secBullets];
+      if(!blk) return;
+      toggleListPrefix(blk, false);
+      markDirty(); render(); reflowPageBreaks();
+      renderGuideStep();
+    };
+  });
+  box.querySelectorAll('[data-sec-numbers]').forEach(btn => {
+    btn.onclick = () => {
+      const blk = state.content.blocks[+btn.dataset.secNumbers];
+      if(!blk) return;
+      toggleListPrefix(blk, true);
+      markDirty(); render(); reflowPageBreaks();
+      renderGuideStep();
     };
   });
   box.querySelectorAll('[data-sec-chart]').forEach(btn => {
