@@ -2351,7 +2351,7 @@ function render(){
       <div class="block-controls">
         ${collapseBtn}
         <button data-action="blk-photo" data-idx="${i}" title="Add progress photo">🖼️</button>
-        ${blk.type === "section" && state.design.craft !== "knitting" ? `<button data-action="blk-stitchcount" data-idx="${i}" title="Add a stitch-count tag to the end of this section">🪝</button>` : ""}
+        ${blk.type === "section" && state.design.craft !== "knitting" ? `<button data-action="blk-stitchcount" data-idx="${i}" title="Add a stitch-count tag to the end of this section">🔢</button>` : ""}
         <button data-action="blk-style" data-idx="${i}" title="Edit text style — size, font, color, lists">Edit</button>
         <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
         <button data-action="blk-down" data-idx="${i}" title="Move down">↓</button>

@@ -97,7 +97,7 @@
   <div class="craft-filter" id="craftFilter">
     <button class="active" data-craft="all">All</button>
     <button data-craft="knit">🧶 Knitting</button>
-    <button data-craft="crochet">🪝 Crochet</button>
+    <button data-craft="crochet">🪢 Crochet</button>
   </div>
 </div>
 
@@ -188,7 +188,7 @@ function render(){
   catNav.innerHTML = cats.map(c => {
     const [craft, cat] = c.split("::");
     const id = c.replace(/[^a-z0-9]/gi, "-");
-    return `<a href="#${id}">${craft === "knit" ? "🧶" : "🪝"} ${cat}</a>`;
+    return `<a href="#${id}">${craft === "knit" ? "🧶" : "🪢"} ${cat}</a>`;
   }).join("");
 
   content.innerHTML = cats.map(c => {
@@ -197,7 +197,7 @@ function render(){
     const items = filtered.filter(s => s.craft === craft && s.cat === cat);
     return `
     <div class="category" id="${id}">
-      <div class="category-title">${craft === "knit" ? "🧶 Knitting" : "🪝 Crochet"} — ${cat}</div>
+      <div class="category-title">${craft === "knit" ? "🧶 Knitting" : "🪢 Crochet"} — ${cat}</div>
       <div class="stitch-grid">
         ${items.map(s => `
         <div class="stitch-card">
