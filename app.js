@@ -1697,7 +1697,7 @@ function renderGuideStep(){
     body = `
       <div class="guide-step-label">Step 3 of ${total}</div>
       <h2 class="guide-question">What is the title?</h2>
-      <input class="guide-input" id="guideTitleInput" placeholder="e.g. Twisted Stories Hat" value="${guideState.title||''}">`;
+      <input class="guide-input" id="guideTitleInput" placeholder="e.g. Ridgeline Cable Beanie" value="${guideState.title||''}">`;
   } else if(key === "byline"){
     body = `
       <div class="guide-step-label">Step 4 of ${total}</div>
