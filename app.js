@@ -224,7 +224,7 @@ function ensureDefaults(){
     boxStyle:"card", sectionStyle:"plain", infoCardBg:"#faf4ef", sectionBg:"#ffffff",
     footerBg:"#faf4ef", pageSize:"letter", showGuides:true, heroPattern:"none", heroMode:"cover",
     heroBgMode:"color", overviewMode:"full", overviewTitleStyle:"sticker", craft:"both",
-    bodySize:15, bodyAlign:"left"
+    bodySize:15, bodyAlign:"left", showAbbrevInOverview:false
   };
   Object.keys(defs).forEach(k => { if(d[k] === undefined) d[k] = defs[k]; });
   if(!state.images) state.images = [];
@@ -573,12 +573,30 @@ function setupSelectionToolbar(){
     // future toolbar control with the same steal-focus-to-open need).
     if(__selToolbarEl && __selToolbarEl.contains(document.activeElement)) return;
     const sel = window.getSelection();
-    if(!sel || sel.isCollapsed || sel.rangeCount === 0){ hideSelectionToolbar(); return; }
+    if(!sel || sel.rangeCount === 0){ hideSelectionToolbar(); return; }
     const anchor = sel.anchorNode;
     const hostEl = anchor && (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement)?.closest(".body-text");
     if(!hostEl){ hideSelectionToolbar(); return; }
+    // "on mobile, when I click into a text box the font page doesn't
+    // appear" -- on a real mouse, requiring an actual highlighted range
+    // (sel.isCollapsed === false) matches the original ask ("when I
+    // highlight text..."), but drag-to-highlight is a much clumsier
+    // gesture on touch, where simply tapping into a field is the normal
+    // way to start typing. On coarse/touch pointers only, also show the
+    // toolbar for a plain collapsed caret (document.execCommand with a
+    // collapsed selection still works -- it toggles formatting for
+    // whatever gets typed next, same as every mobile rich-text editor).
+    // Desktop/mouse behavior is completely unchanged.
+    const isCoarsePointer = matchMedia("(pointer:coarse)").matches;
+    if(sel.isCollapsed && !isCoarsePointer){ hideSelectionToolbar(); return; }
     const range = sel.getRangeAt(0);
-    const rect = range.getBoundingClientRect();
+    let rect = range.getBoundingClientRect();
+    if(sel.isCollapsed && (!rect || (rect.width === 0 && rect.height === 0))){
+      // A collapsed range's own rect is often all-zero; fall back to the
+      // host field's own caret-adjacent box so the toolbar still has
+      // somewhere sane to anchor to.
+      rect = hostEl.getBoundingClientRect();
+    }
     if(!rect || (rect.width === 0 && rect.height === 0)){ hideSelectionToolbar(); return; }
     if(!__selToolbarEl){
       __selToolbarEl = document.createElement("div");
@@ -630,7 +648,15 @@ function setupSelectionToolbar(){
       let capturedRange = null;
       const captureRange = () => {
         const curSel = window.getSelection();
-        if(curSel && curSel.rangeCount && !curSel.isCollapsed) capturedRange = curSel.getRangeAt(0).cloneRange();
+        // Previously gated on !curSel.isCollapsed (desktop-only highlight
+        // case) -- now that a collapsed caret on touch also needs to
+        // survive the same steal-focus-to-open problem these native
+        // controls cause (see setupSelectionToolbar's comment above),
+        // a collapsed range must be captured/restored too, or
+        // applySelectionCommand("set-size"...) runs against whatever the
+        // selection happens to be AFTER focus left hostEl entirely --
+        // which silently inserts nothing anywhere.
+        if(curSel && curSel.rangeCount) capturedRange = curSel.getRangeAt(0).cloneRange();
       };
       const restoreRange = () => {
         if(!capturedRange) return;
@@ -640,6 +666,7 @@ function setupSelectionToolbar(){
       };
       const sizeInput = __selToolbarEl.querySelector(".sel-toolbar-size-input");
       sizeInput.addEventListener("mousedown", captureRange);
+      sizeInput.addEventListener("touchstart", captureRange, {passive:true});
       sizeInput.addEventListener("change", () => {
         const px = Math.max(8, Math.min(72, parseInt(sizeInput.value, 10) || 15));
         sizeInput.value = px;
@@ -648,6 +675,7 @@ function setupSelectionToolbar(){
       });
       const fontSelect = __selToolbarEl.querySelector(".sel-toolbar-font");
       fontSelect.addEventListener("mousedown", captureRange);
+      fontSelect.addEventListener("touchstart", captureRange, {passive:true});
       fontSelect.addEventListener("change", (e) => {
         const fontValue = e.target.value;
         if(!fontValue) return;
@@ -1047,7 +1075,15 @@ function renderStyleTab(){
         <div class="style-opt" data-v="polkadot">⚪ Polka Dot</div>
         <div class="style-opt" data-v="washi">✂️ Washi Tape</div>
         <div class="style-opt" data-v="stamp">📮 Postage Stamp</div>
+        <div class="style-opt" data-v="classic">— Classic Rule</div>
+        <div class="style-opt" data-v="smallcaps">Small Caps</div>
+        <div class="style-opt" data-v="boxed">▭ Boxed</div>
+        <div class="style-opt" data-v="minimalline">Minimal Underline</div>
       </div>
+    </div>
+    <div class="field">
+      <label><input type="checkbox" id="f-showAbbrevInOverview"> Also show Abbreviations here</label>
+      <p class="hint" style="margin-top:4px;">Moves your Abbreviations list onto this Overview page instead of further down the document.</p>
     </div>
   </div>
 
@@ -1355,6 +1391,8 @@ function wireSidebar(){
     el("f-showGuides").checked = d.showGuides; el("f-showGuides").onchange = e => { upd("showGuides", e.target.checked); updateGuides(); };
     setSeg("g-overviewMode", d.overviewMode, v => { upd("overviewMode", v); render(); reflowPageBreaks(); });
     setSeg("g-overviewTitleStyle", d.overviewTitleStyle, v => upd("overviewTitleStyle", v), true);
+    el("f-showAbbrevInOverview").checked = d.showAbbrevInOverview;
+    el("f-showAbbrevInOverview").onchange = e => { upd("showAbbrevInOverview", e.target.checked); render(); reflowPageBreaks(); };
 
     setSeg("g-titleAlign", d.titleAlign, v => upd("titleAlign", v));
     setSeg("g-heroPad", d.heroPad, v => upd("heroPad", v));
@@ -1737,6 +1775,32 @@ function openStitchCountPicker(anchorBtn, blkIdx){
 // the bullet/number prefix itself is always added as plain text right at
 // the start of a line, never INSIDE any inline <b>/<i> tag that line may
 // contain, so this stays safe regardless of what formatting is present.
+// Shared by the abbrev block's normal render position AND the overview
+// page's "show abbreviations here too" toggle (see showAbbrevInOverview)
+// -- one source of markup so both call sites can't drift out of sync.
+function abbrevGridMarkup(blk, i){
+  const items = blk.items || [];
+  const cols = blk.columns || 2;
+  return `
+          <div class="abbrev-toolbar">
+            <div class="abbrev-col-picker">
+              ${[1,2,3].map(n => `<button class="abbrev-col-btn${cols===n?' active':''}" data-action="abbrev-cols" data-idx="${i}" data-cols="${n}" title="${n} column${n>1?'s':''}">${n}</button>`).join("")}
+            </div>
+            <button class="btn small" data-action="abbrev-pick" data-idx="${i}">+ Add from standard list</button>
+            <button class="btn small" data-action="abbrev-add-row" data-idx="${i}">+ Add custom</button>
+          </div>
+          <div class="abbrev-grid" style="columns:${cols};">
+            ${items.length === 0 ? '<p class="toc-empty">Add abbreviations from the standard list or type your own.</p>' : items.map((it, j) => `
+            <div class="abbrev-row" data-idx="${i}" data-j="${j}">
+              <span class="abbrev-term" contenteditable="true" data-bind="content.blocks.${i}.items.${j}.abbr">${escapeHtml(it.abbr)}</span>
+              <span class="abbrev-sep">—</span>
+              <span class="abbrev-def" contenteditable="true" data-bind="content.blocks.${i}.items.${j}.def">${escapeHtml(it.def)}</span>
+              <button class="abbrev-reorder" data-action="abbrev-up" data-idx="${i}" data-j="${j}" title="Move up" ${j===0?"disabled":""}>↑</button>
+              <button class="abbrev-reorder" data-action="abbrev-down" data-idx="${i}" data-j="${j}" title="Move down" ${j===items.length-1?"disabled":""}>↓</button>
+              <button class="abbrev-rm" data-action="abbrev-rm" data-idx="${i}" data-j="${j}" title="Remove">✕</button>
+            </div>`).join("")}
+          </div>`;
+}
 function toggleListPrefix(blk, makeNumbered){
   const lines = blk.body.split(/<br\s*\/?>/i);
   const nonBlank = lines.filter(l => l.replace(/<[^>]+>/g, "").trim());
@@ -2275,6 +2339,19 @@ function render(){
     <p class="byline" id="bylineEl" contenteditable="true" data-bind="content.byline">${escapeHtml(c.byline)}</p>
   </div>`;
 
+  // "Can the abbreviations be IN the overview section as well?" -- computed
+  // once, appended to BOTH overview layouts below (full-page and compact).
+  // Reuses the exact same abbrevGridMarkup() the block's own normal
+  // position uses (which is skipped entirely when this toggle is on, see
+  // that render branch above) -- same add/remove/reorder/column controls,
+  // same data-bind paths, just relocated.
+  const abbrevBlkIdx = d.showAbbrevInOverview ? c.blocks.findIndex(b => b.type === "abbrev") : -1;
+  const abbrevInOverviewHtml = abbrevBlkIdx === -1 ? "" : `
+    <div class="overview-abbrev-wrap">
+      <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${abbrevBlkIdx}.heading">${escapeHtml(c.blocks[abbrevBlkIdx].heading)}</h2>
+      ${abbrevGridMarkup(c.blocks[abbrevBlkIdx], abbrevBlkIdx)}
+    </div>`;
+
   const overviewHtml = `<h1 class="overview-title style-${d.overviewTitleStyle}">Overview</h1>
     <div class="overview-grid info-wrap" id="overviewGrid">
       ${c.info.map((item, i) => `
@@ -2285,7 +2362,8 @@ function render(){
         <div class="info-resize-handle" data-info-resize="${i}" title="Drag to resize"></div>
       </div>`).join("")}
     </div>
-    <div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
+    <div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>
+    ${abbrevInOverviewHtml}`;
 
   const infoWrapHtml = `<div class="info-wrap" id="infoWrap">
     ${c.info.map((item, i) => `
@@ -2295,7 +2373,8 @@ function render(){
       <div class="val body-text" contenteditable="true" data-bind="content.info.${i}.value" data-bind-html="true">${item.value || ""}</div>
       <div class="info-resize-handle" data-info-resize="${i}" title="Drag to resize"></div>
     </div>`).join("")}
-    </div><div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
+    </div><div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>
+    ${abbrevInOverviewHtml}`;
 
   // Build one HTML chunk per content block (UNCHANGED templates from the
   // old single-flat-string render — just collected per-chunk instead of
@@ -2355,8 +2434,15 @@ function render(){
       return;
     }
     if(blk.type === "abbrev"){
-      const items = blk.items || [];
-      const cols = blk.columns || 2;
+      // "Can the abbreviations be IN the overview section as well?" --
+      // when that toggle is on, the overview page (see overviewHtml/
+      // infoWrapHtml below) renders this exact same grid already, so
+      // skip the block's own normal position entirely rather than
+      // showing the same editable list twice in one document. The
+      // block itself is NOT deleted (still a real entry in
+      // state.content.blocks, still reorderable/restorable by turning
+      // the toggle back off) -- this only affects where it renders.
+      if(d.showAbbrevInOverview) return;
       html += `<div class="${tag} abbrev-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
         <span class="block-tag type-abbrev" data-action="blk-collapse" data-idx="${i}">Abbreviations</span>
         <div class="block-controls">
@@ -2367,22 +2453,7 @@ function render(){
         </div>
         <h2 class="block-heading" contenteditable="true" data-bind="content.blocks.${i}.heading">${escapeHtml(blk.heading)}</h2>
         <div class="block-inner">
-          <div class="abbrev-toolbar">
-            <div class="abbrev-col-picker">
-              ${[1,2,3].map(n => `<button class="abbrev-col-btn${cols===n?' active':''}" data-action="abbrev-cols" data-idx="${i}" data-cols="${n}" title="${n} column${n>1?'s':''}">${n}</button>`).join("")}
-            </div>
-            <button class="btn small" data-action="abbrev-pick" data-idx="${i}">+ Add from standard list</button>
-            <button class="btn small" data-action="abbrev-add-row" data-idx="${i}">+ Add custom</button>
-          </div>
-          <div class="abbrev-grid" style="columns:${cols};">
-            ${items.length === 0 ? '<p class="toc-empty">Add abbreviations from the standard list or type your own.</p>' : items.map((it, j) => `
-            <div class="abbrev-row" data-idx="${i}" data-j="${j}">
-              <span class="abbrev-term" contenteditable="true" data-bind="content.blocks.${i}.items.${j}.abbr">${escapeHtml(it.abbr)}</span>
-              <span class="abbrev-sep">—</span>
-              <span class="abbrev-def" contenteditable="true" data-bind="content.blocks.${i}.items.${j}.def">${escapeHtml(it.def)}</span>
-              <button class="abbrev-rm" data-action="abbrev-rm" data-idx="${i}" data-j="${j}" title="Remove">✕</button>
-            </div>`).join("")}
-          </div>
+          ${abbrevGridMarkup(blk, i)}
         </div>
       </div>`;
       blockChunks.push({html, idx:i});
@@ -2794,6 +2865,22 @@ function wireContentEvents(){
       const blk = state.content.blocks[+b.dataset.idx];
       if(!blk || !blk.items) return;
       blk.items.splice(+b.dataset.j, 1);
+      render(); markDirty();
+    };
+  });
+  // "I would like the ability to re-order my entries as well" (abbreviations) --
+  // same simple adjacent-index swap as any other plain array this app lets
+  // the user reorder (info specs, guide wizard rows) -- blk.items is its
+  // own clean array, not a mixed-type one, so no subset-index translation
+  // is needed here (unlike reordering state.content.blocks itself).
+  document.querySelectorAll('[data-action="abbrev-up"], [data-action="abbrev-down"]').forEach(b => {
+    b.onclick = () => {
+      const blk = state.content.blocks[+b.dataset.idx];
+      if(!blk || !blk.items) return;
+      const j = +b.dataset.j;
+      const target = b.dataset.action === "abbrev-up" ? j - 1 : j + 1;
+      if(target < 0 || target >= blk.items.length) return;
+      [blk.items[j], blk.items[target]] = [blk.items[target], blk.items[j]];
       render(); markDirty();
     };
   });

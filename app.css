@@ -360,10 +360,23 @@ body{
 .abbrev-sep{color:#bbb;}
 .abbrev-def{flex:1; color:#444;}
 .abbrev-rm{
-  opacity:0; border:none; background:transparent; color:#c44; cursor:pointer; font-size:11px;
+  border:none; background:transparent; color:#c44; cursor:pointer; font-size:11px;
   padding:2px; flex-shrink:0;
 }
-.abbrev-row:hover .abbrev-rm{opacity:1;}
+.abbrev-reorder{
+  border:none; background:transparent; color:#888; cursor:pointer; font-size:11px;
+  padding:2px; flex-shrink:0;
+}
+/* Hover-reveal only on real hover-capable pointers (mouse) -- on touch,
+   where :hover never fires, these stay permanently visible instead of
+   being completely unreachable (same class of bug as the block-controls
+   edit-button fix elsewhere in this file). */
+@media (hover:hover) and (pointer:fine){
+  .abbrev-rm, .abbrev-reorder{opacity:0;}
+  .abbrev-row:hover .abbrev-rm, .abbrev-row:hover .abbrev-reorder{opacity:1;}
+}
+.abbrev-reorder:disabled{opacity:0 !important; cursor:default;}
+.abbrev-reorder:hover:not(:disabled){color:#333;}
 
 /* ===== step-by-step table block ("a step then a picture next to it") ===== */
 .steps-table{display:flex; flex-direction:column; gap:10px;}
@@ -613,6 +626,28 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
   font-family:'Courier Prime',monospace;transform:rotate(-2deg);
   border:3px dashed var(--accent,#a9644a);outline:1.5px solid var(--accent,#a9644a);outline-offset:6px;
 }
+/* "There are a lot of good fun options but not a lot of serious or
+   casual ones" -- four plain/professional treatments alongside the
+   existing decorative ones, for patterns that just want a clean title
+   with no confetti/neon/washi-tape look. */
+.overview-title.style-classic{
+  font-size:32px;font-weight:600;text-transform:none;letter-spacing:0.5px;
+  padding-bottom:14px;border-bottom:2px solid var(--accent,#1c1c22);
+}
+.overview-title.style-smallcaps{
+  font-size:22px;font-weight:700;letter-spacing:3px;text-transform:uppercase;
+  color:#555;
+}
+.overview-title.style-boxed{
+  display:table;margin:0 auto 50px;font-size:26px;font-weight:700;text-transform:none;letter-spacing:1px;
+  padding:14px 36px;border:1.5px solid #1c1c22;border-radius:4px;background:#fff;
+}
+.overview-title.style-minimalline{
+  font-size:24px;font-weight:600;text-transform:none;letter-spacing:0.5px;color:#333;
+  padding-bottom:10px;border-bottom:1px solid #ccc;display:inline-block;
+  margin-left:auto;margin-right:auto;
+}
+.overview-abbrev-wrap{grid-column:1 / -1;flex-basis:100%;margin-top:20px;padding-top:20px;border-top:1.5px solid #e3e3e8;}
 .overview-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;}
 .overview-card{
   position:relative;background:#fff;border:2px solid #1c1c22;border-radius:14px;padding:30px 32px;
