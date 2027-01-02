@@ -2871,7 +2871,7 @@ function wireContentEvents(){
     // automated tab (already hit and documented elsewhere in this codebase, for the
     // superseded html2canvas export path) -- confirmed by direct testing that an
     // rAF-deferred version of this exact fix silently never ran.
-    if(elm.getAttribute("data-bind").startsWith("content.blocks.")){
+    if(elm.getAttribute("data-bind").startsWith("content.blocks.") || elm.getAttribute("data-bind").startsWith("content.info.")){
       elm.addEventListener("blur", () => setTimeout(() => reflowPageBreaks(), 0));
     }
   });
@@ -5263,7 +5263,8 @@ document.addEventListener("click", (e) => {
   const active = document.activeElement;
   if(!active || active === document.body) return;
   if(!active.hasAttribute || !active.hasAttribute("data-bind")) return;
-  if(!active.getAttribute("data-bind").startsWith("content.blocks.")) return;
+  const bindAttr = active.getAttribute("data-bind");
+  if(!bindAttr.startsWith("content.blocks.") && !bindAttr.startsWith("content.info.")) return;
   if(active === e.target || active.contains(e.target)) return;
   // The floating selection toolbar's Bold/Italic/size/font controls rely on
   // the text Selection still being intact when THEIR OWN mousedown handler
