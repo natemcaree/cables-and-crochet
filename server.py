@@ -130,7 +130,37 @@ class SmartCacheHandler(http.server.SimpleHTTPRequestHandler):
                 browser = p.chromium.launch()
                 try:
                     page = browser.new_page()
+                    # "Close but not quite" -- browser preview vs exported PDF
+                    # mismatch (hero diagonal-stripe pattern rendering at a
+                    # visibly different scale, title font falling back to a
+                    # generic serif instead of the chosen Google Font).
+                    # Root cause #1: page.new_page() defaults to a 1280x720
+                    # viewport, completely unrelated to the actual physical
+                    # page.pdf() size requested below -- Chromium's print
+                    # pipeline reflows/rescales the page to fit the target
+                    # physical dimensions, which is exactly the kind of
+                    # mismatch that makes absolute-px patterns (the 10px/20px
+                    # stripe repeat) and font metrics look "zoomed" compared
+                    # to how the live browser (viewport == its own window
+                    # size, not the print page size) shows the same CSS.
+                    # Matching the viewport to the EXACT pixel size of the
+                    # target page at 96 DPI (this app's own DPI constant, see
+                    # app.js) makes Chromium lay out the HTML at 1:1 with
+                    # what's being printed -- no implicit rescale at all.
+                    DPI = 96
+                    page.set_viewport_size({"width": round(width_in * DPI), "height": round(height_in * DPI)})
                     page.set_content(html, wait_until="networkidle", timeout=30000)
+                    # Root cause #2: @font-face WOFF files for Google Fonts
+                    # are fetched lazily at LAYOUT time (when text using that
+                    # font first needs to paint), not eagerly when the <link>
+                    # CSS itself loads -- "networkidle" above can resolve
+                    # before that secondary fetch even starts, so the PDF
+                    # sometimes got generated before the real font arrived
+                    # and silently fell back to the browser's generic serif.
+                    # document.fonts.ready is the standard, guaranteed-correct
+                    # wait for "every font this page's CSS needed has finished
+                    # loading", regardless of fetch timing.
+                    page.evaluate("document.fonts.ready.then(() => true)")
                     page.emulate_media(media="print")
                     pdf_bytes = page.pdf(
                         width=f"{width_in}in", height=f"{height_in}in",
