@@ -2853,10 +2853,26 @@ function wireContentEvents(){
         elm.dispatchEvent(new Event("input", {bubbles:true}));
       });
     }
-    // re-measure page breaks once the user is done editing this field — not on every
-    // keystroke (would fight the cursor), but whenever a paragraph's height may have changed.
+    // Deferred via setTimeout(fn, 0) rather than called directly from "blur": blur
+    // fires synchronously as part of the browser's mousedown-driven focus-change
+    // sequence, which happens BEFORE mouseup/click for whatever was just clicked --
+    // reflowPageBreaks() calls render(), a full synchronous rebuild of every canvas
+    // element including block-controls buttons, and a browser cancels click synthesis
+    // entirely once its own mousedown target gets detached mid-gesture. Net effect
+    // (found while testing the iPad blur safety net below): clicking a block's own
+    // control button (e.g. its "🎨 Style" popover trigger) immediately after typing in
+    // that block's body silently did nothing, because the click's own target was
+    // destroyed and recreated out from under it before "click" could fire. setTimeout
+    // guarantees running after the whole input-event sequence (mousedown, mouseup,
+    // click) for the current gesture has already been dispatched -- by the time
+    // render() actually runs, whatever was clicked has already had its own handler
+    // fire normally against the still-intact original node. Deliberately NOT
+    // requestAnimationFrame here: rAF doesn't reliably fire in a backgrounded/
+    // automated tab (already hit and documented elsewhere in this codebase, for the
+    // superseded html2canvas export path) -- confirmed by direct testing that an
+    // rAF-deferred version of this exact fix silently never ran.
     if(elm.getAttribute("data-bind").startsWith("content.blocks.")){
-      elm.addEventListener("blur", () => reflowPageBreaks());
+      elm.addEventListener("blur", () => setTimeout(() => reflowPageBreaks(), 0));
     }
   });
 
