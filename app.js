@@ -1700,7 +1700,7 @@ function renderStepsTableRowsHtml(blk, i){
           <button class="btn small" data-action="table-row-add" data-idx="${i}">+ Add step</button>`;
 }
 // Abbreviations is an auto-populated block present in every preset (and
-// via the "lazy" random-fill slider), but it's its own top-level block
+// (previously added via the "lazy" random-fill slider, now removed), but it's its own top-level block
 // type -- neither the "info" step's label/value specs NOR the "sections"
 // step's section/chart/table list include it, so it was previously
 // completely invisible anywhere in the wizard despite affecting the real
@@ -4400,13 +4400,13 @@ let guideStep = 0;
 const GUIDE_INFO_LABELS = ["Sizing", "Gauge", "Needles", "Hook", "Yarn", "Notions", "Finished Measurements", "Skill Level", "Care"];
 const GUIDE_SECTION_HEADINGS = ["Materials", "Pattern Notes", "Instructions", "Setup", "Body", "Shaping", "Finishing", "Chart", "Table", "Care Instructions", "Notes"];
 // Two distinct flows sharing one step renderer, picked by the new "mode"
-// step: "Heavy Handed" is the original full flow (palette/zany/lazy/random
+// step: "Heavy Handed" is the original full flow (palette/zany/random
 // sliders included) for someone who wants the wizard to make a lot of
 // decorative decisions for them; "Lite" skips straight from craft to the
 // actual writing (title/info/sections) for someone who just wants the
 // content-entry steps without the styling sliders. Both end on "sections",
 // now with per-section photo/chart attachments (see renderGuideStep).
-const GUIDE_STEPS_HEAVY = ["mode", "craft", "palette", "zany", "lazy", "random", "title", "byline", "info", "sections", "done"];
+const GUIDE_STEPS_HEAVY = ["mode", "craft", "palette", "zany", "random", "title", "byline", "info", "sections", "done"];
 // "palette" (color scheme) is now in BOTH flows -- it used to be Heavy-
 // Handed-only, but per explicit feedback the guide should always ask for
 // a color scheme regardless of which mode someone picks.
@@ -4414,7 +4414,7 @@ const GUIDE_STEPS_LITE  = ["mode", "craft", "palette", "title", "info", "section
 function currentGuideSteps(){ return guideState.mode === "lite" ? GUIDE_STEPS_LITE : GUIDE_STEPS_HEAVY; }
 
 function openGuide(){
-  guideState = {};
+  guideState = {craft: "both"};
   guideStep = 0;
   __lastRenderedGuideStep = null;
   // The "info" and "sections" steps read live from state.content — fine
@@ -4443,11 +4443,30 @@ function openGuide(){
   const isUntouchedDemo = ["twisted"].some(key => {
     const p = PRESETS[key] && PRESETS[key].content;
     if(!p || p.title !== state.content.title || p.byline !== state.content.byline) return false;
-    const sameInfo = JSON.stringify(state.content.info) === JSON.stringify(p.info);
+    // Compare info by label+value only -- NOT a full JSON.stringify of the
+    // whole object. migrateInfoValueToHtml() (added for rich-text info-box
+    // editing) tags every item with _htmlValue:true, which the raw PRESET's
+    // own info array never carries -- a strict JSON.stringify comparison
+    // against the preset therefore NEVER matches once that migration has
+    // run once on page load, even when label/value are byte-identical.
+    // That silently broke this whole untouched-demo detection (it always
+    // read as "touched" and left the Beanie placeholder content in place
+    // when opening the wizard fresh) -- any future per-item metadata field
+    // added here (a new migration flag, etc) needs the same treatment:
+    // compare by the fields a user can actually edit, not the whole object.
+    const sameInfo = JSON.stringify(state.content.info.map(i => ({label:i.label, value:i.value}))) ===
+      JSON.stringify(p.info.map(i => ({label:i.label, value:i.value})));
     const presetSections = p.blocks.filter(b => b.type === "section" || b.type === "text");
     const curSections = state.content.blocks.filter(b => b.type === "section" || b.type === "text");
+    // Same normalization concern as sameInfo above: migrateBodyToHtml() can
+    // turn a raw preset's plain-text body ("Row 1\nRow 2") into HTML
+    // ("Row 1<br>Row 2") on load, which would never string-match the
+    // preset's own still-plain-text body even for a genuinely untouched
+    // section. Normalize the CURRENT body back to plain text before
+    // comparing against the preset (which is never migrated).
     const sameSections = curSections.length === presetSections.length &&
-      curSections.every((b, i) => b.heading === presetSections[i].heading && b.body === presetSections[i].body);
+      curSections.every((b, i) => b.heading === presetSections[i].heading &&
+        htmlBodyToPlainText(b.body) === presetSections[i].body);
     return sameInfo && sameSections;
   });
   if(isUntouchedDemo){
@@ -4523,6 +4542,18 @@ function finishGuide(){
     d.overviewTitleStyle = pickWild(titleStyles, reach);
     d.boxStyle = pickWild(boxStyles, reach);
     d.sectionStyle = pickWild(sectionStyles, reach);
+  } else {
+    // "Totally plain" (zany < 15) must actually MEAN plain -- it used to
+    // just skip this block entirely, silently leaving whatever pattern/
+    // style a PRESET shipped with (or an earlier wizard run set) in
+    // place. A user who explicitly drags this slider to its stated
+    // "Totally plain" label and gets a confetti hero anyway is a real
+    // bug, not a quirk -- reset these 4 fields to genuinely plain values
+    // rather than leaving them untouched.
+    d.heroPattern = "none";
+    d.overviewTitleStyle = "classic";
+    d.boxStyle = "flat";
+    d.sectionStyle = "plain";
   }
   if(zany >= 55){
     d.titleWeight = pickWild(["600", "700", "800"], (zany - 55) / 45);
@@ -4545,35 +4576,6 @@ function finishGuide(){
       });
     }
   }
-
-  // --- Lazy: how much prebuilt structure to generate. Higher = more of
-  // the scaffolding a designer would otherwise have to build by hand.
-  const lazy = guideState.lazy ?? 0;
-  if(lazy > 20 && !state.content.blocks.some(b => b.type === "toc")){
-    state.content.blocks.unshift({id: mkId(), type:"toc", heading:"Table of Contents", fromGuide: true});
-  }
-  if(lazy > 40 && !state.content.blocks.some(b => b.type === "abbrev")){
-    // Keep this genuinely minimal — just the two universal basics every
-    // pattern needs (cast on, knit, purl) rather than dumping a guessed
-    // 6-term slice of the standard bank that may not even apply to this
-    // specific pattern. The user can add more from the picker themselves.
-    const craftKey = d.craft === "crochet" ? "Crochet" : "Knitting";
-    const bankItems = craftKey === "Crochet"
-      ? [{abbr:"Ch", def:"chain"}, {abbr:"Sc", def:"single crochet"}]
-      : [{abbr:"CO", def:"cast on"}, {abbr:"K", def:"knit"}, {abbr:"P", def:"purl"}];
-    state.content.blocks.push({id: mkId(), type:"abbrev", heading:"Abbreviations", columns:2, items: bankItems, fromGuide: true});
-  }
-  if(lazy > 60 && !state.content.blocks.some(b => b.heading === "Care Instructions")){
-    state.content.blocks.push({
-      id: mkId(), type:"text", heading:"Care Instructions", fromGuide: true,
-      body: "Hand wash cold in a gentle wool-safe detergent.\nDo not wring — press out excess water in a towel.\nLay flat to dry, shaped as desired; keep out of direct sun."
-    });
-  }
-  // NOTE: deliberately no longer auto-filling empty section bodies with
-  // guessed placeholder row text ("Row 1: [instructions here]...") — that
-  // was a stored, looks-already-answered default, not a real placeholder;
-  // an empty section block now shows its own "Start typing here" hint via
-  // the .body-text:empty::before CSS rule instead (app.css).
 
   // --- Random: wildcard chaos layered on top of everything above —
   // jitters sticker placement/rotation further and mixes up caption
@@ -4686,17 +4688,6 @@ function renderGuideStep(){
       <div class="guide-slider-row">
         <input type="range" class="guide-slider" id="guideZanySlider" min="0" max="100" step="1" value="${v}">
         <div class="guide-slider-label" id="guideZanyLabel">${labels[Math.min(4, Math.floor(v/21))]}</div>
-      </div>`;
-  } else if(key === "lazy"){
-    const v = guideState.lazy ?? 30;
-    const labels = ["I'll build it myself", "Just the basics", "Do some of it for me", "Do most of it for me", "Do everything for me"];
-    body = `
-      ${stepLabel}
-      <h2 class="guide-question">How lazy are you feeling?</h2>
-      <p class="hint" style="margin-top:-6px;">Higher = more prebuilt structure: a table of contents, an abbreviations block, placeholder sections, stickers pre-positioned — all ready for you to just fill in or delete.</p>
-      <div class="guide-slider-row">
-        <input type="range" class="guide-slider" id="guideLazySlider" min="0" max="100" step="1" value="${v}">
-        <div class="guide-slider-label" id="guideLazyLabel">${labels[Math.min(4, Math.floor(v/21))]}</div>
       </div>`;
   } else if(key === "random"){
     const v = guideState.random ?? 0;
@@ -4921,17 +4912,11 @@ function renderGuideStep(){
   box.querySelectorAll('[data-set="mode"]').forEach(el => el.onclick = () => { guideState.mode = el.dataset.v; renderGuideStep(); });
 
   const ZANY_LABELS = ["Totally plain", "A little pizzazz", "Getting fun", "Pretty zany", "Maximum chaos"];
-  const LAZY_LABELS = ["I'll build it myself", "Just the basics", "Do some of it for me", "Do most of it for me", "Do everything for me"];
   const RANDOM_LABELS = ["Totally predictable", "A little wildcard", "Getting random", "Pretty unhinged", "Total chaos"];
   const zanySlider = document.getElementById("guideZanySlider");
   if(zanySlider) zanySlider.oninput = e => {
     guideState.zany = +e.target.value;
     document.getElementById("guideZanyLabel").textContent = ZANY_LABELS[Math.min(4, Math.floor(guideState.zany/21))];
-  };
-  const lazySlider = document.getElementById("guideLazySlider");
-  if(lazySlider) lazySlider.oninput = e => {
-    guideState.lazy = +e.target.value;
-    document.getElementById("guideLazyLabel").textContent = LAZY_LABELS[Math.min(4, Math.floor(guideState.lazy/21))];
   };
   const randomSlider = document.getElementById("guideRandomSlider");
   if(randomSlider) randomSlider.oninput = e => {
