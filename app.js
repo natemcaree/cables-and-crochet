@@ -176,10 +176,12 @@ const PAGE_INNER_PAD_PX = 30;
 let state = loadState() || structuredClone(PRESETS.twisted);
 let currentTab = "style";
 let selectedImageId = null;
-// Which content-block indices are collapsed in the editor — purely a
-// screen/scroll convenience, never persisted and never affects print
-// output (see the @media print override that forces .block-inner open).
-let collapsedBlocks = new Set();
+// "can you remove the collapsible feature from the website? If it
+// prints to PDF nothing needs to be collapsible" -- collapsedBlocks
+// removed entirely; isCollapsed/collapseBtn below are kept as
+// always-false/always-empty so every existing per-block-type template
+// (which references them) still works unmodified, it just never
+// renders a collapse button or a .collapsed class anymore.
 // Which sidebar groups (Style/Content/Images/Export panel sections) are
 // collapsed, keyed by group-label text — pure UI convenience, resets per
 // session, not part of saved pattern state. Every group starts collapsed
@@ -224,7 +226,7 @@ function ensureDefaults(){
     boxStyle:"card", sectionStyle:"plain", infoCardBg:"#faf4ef", sectionBg:"#ffffff",
     footerBg:"#faf4ef", pageSize:"letter", showGuides:true, heroPattern:"none", heroMode:"cover",
     heroBgMode:"color", overviewMode:"full", overviewTitleStyle:"sticker", craft:"both",
-    bodySize:15, bodyAlign:"left", showAbbrevInOverview:false
+    bodySize:15, bodyAlign:"left", showAbbrevInOverview:false, abbrevMatchInfoStyle:false
   };
   Object.keys(defs).forEach(k => { if(d[k] === undefined) d[k] = defs[k]; });
   if(!state.images) state.images = [];
@@ -1104,6 +1106,10 @@ function renderStyleTab(){
     <div class="field" style="margin-top:12px;">
       <div class="swatch-row"><span class="swatch-label">Box background</span><div id="mount-infoCardBg"></div></div>
     </div>
+    <div class="field">
+      <label><input type="checkbox" id="f-abbrevMatchInfoStyle"> Also style Abbreviations this way</label>
+      <p class="hint" style="margin-top:4px;">Makes your Abbreviations list use this same card style and background instead of its own plain list look.</p>
+    </div>
   </div>
 
   <div class="group">
@@ -1403,6 +1409,8 @@ function wireSidebar(){
     setSeg("g-heroBgMode", d.heroBgMode, v => upd("heroBgMode", v));
     setSeg("g-heroPattern", d.heroPattern, v => upd("heroPattern", v), true);
     setSeg("g-boxStyle", d.boxStyle, v => { upd("boxStyle", v); reflowPageBreaks(); }, true);
+    el("f-abbrevMatchInfoStyle").checked = d.abbrevMatchInfoStyle;
+    el("f-abbrevMatchInfoStyle").onchange = e => { upd("abbrevMatchInfoStyle", e.target.checked); render(); reflowPageBreaks(); };
     setSeg("g-sectionStyle", d.sectionStyle, v => { upd("sectionStyle", v); reflowPageBreaks(); }, true);
 
     mountColor(el("mount-heroTitleColor"), d.titleColor, v => upd("titleColor", v));
@@ -1781,14 +1789,35 @@ function openStitchCountPicker(anchorBtn, blkIdx){
 function abbrevGridMarkup(blk, i){
   const items = blk.items || [];
   const cols = blk.columns || 2;
-  return `
+  const d = state.design;
+  // "The abbreviations should look the same as the info cards, or at
+  // least have the option to. The same menu to edit the way they look"
+  // -- when on, reuses the EXACT SAME .info-wrap/.info-item classes (and
+  // therefore the existing Info Box Style picker + color swatch, zero
+  // new settings UI) instead of the plain flex-row list layout. abbr
+  // becomes the card's small label, def becomes its value.
+  const toolbar = `
           <div class="abbrev-toolbar">
             <div class="abbrev-col-picker">
               ${[1,2,3].map(n => `<button class="abbrev-col-btn${cols===n?' active':''}" data-action="abbrev-cols" data-idx="${i}" data-cols="${n}" title="${n} column${n>1?'s':''}">${n}</button>`).join("")}
             </div>
             <button class="btn small" data-action="abbrev-pick" data-idx="${i}">+ Add from standard list</button>
             <button class="btn small" data-action="abbrev-add-row" data-idx="${i}">+ Add custom</button>
-          </div>
+          </div>`;
+  if(d.abbrevMatchInfoStyle){
+    return `${toolbar}
+          <div class="info-wrap style-${d.boxStyle}" style="--info-bg:${d.infoCardBg};">
+            ${items.length === 0 ? '<p class="toc-empty">Add abbreviations from the standard list or type your own.</p>' : items.map((it, j) => `
+            <div class="info-item abbrev-row" data-idx="${i}" data-j="${j}">
+              <label contenteditable="true" data-bind="content.blocks.${i}.items.${j}.abbr">${escapeHtml(it.abbr)}</label>
+              <div class="val" contenteditable="true" data-bind="content.blocks.${i}.items.${j}.def">${escapeHtml(it.def)}</div>
+              <button class="abbrev-reorder" data-action="abbrev-up" data-idx="${i}" data-j="${j}" title="Move up" ${j===0?"disabled":""}>↑</button>
+              <button class="abbrev-reorder" data-action="abbrev-down" data-idx="${i}" data-j="${j}" title="Move down" ${j===items.length-1?"disabled":""}>↓</button>
+              <button class="rm abbrev-rm" data-action="abbrev-rm" data-idx="${i}" data-j="${j}">✕</button>
+            </div>`).join("")}
+          </div>`;
+  }
+  return `${toolbar}
           <div class="abbrev-grid" style="columns:${cols};">
             ${items.length === 0 ? '<p class="toc-empty">Add abbreviations from the standard list or type your own.</p>' : items.map((it, j) => `
             <div class="abbrev-row" data-idx="${i}" data-j="${j}">
@@ -2397,14 +2426,8 @@ function render(){
     // for this type (see collapseBtn below) — forcing this to false here
     // also covers any pattern saved before this change with a section that
     // was already collapsed.
-    const isCollapsed = blk.type === "section" ? false : collapsedBlocks.has(i);
-    // Per explicit request, Pattern Sections specifically don't get a
-    // collapse button (still used on every other block type — Text,
-    // Gallery, Chart, Table, Abbreviations, TOC). Collapsing isn't useful
-    // for the thing people are actively reading/editing step-by-step, and
-    // it was one more control cluttering the block-controls row for the
-    // most common content type in the whole document.
-    const collapseBtn = blk.type === "section" ? "" : `<button data-action="blk-collapse" data-idx="${i}" title="${isCollapsed ? 'Expand' : 'Collapse'}" class="collapse-btn">${isCollapsed ? '▸' : '▾'}</button>`;
+    const isCollapsed = false;
+    const collapseBtn = "";
     if(blk.type === "toc"){
       // Auto-lists every OTHER block with a real heading (section/text —
       // gallery/chart headings are usually just "Photos"/"Chart" and add
@@ -2415,7 +2438,7 @@ function render(){
       // anchor actually landed on after pagination.
       const entries = c.blocks.filter(o => o.id !== blk.id && (o.type === "section" || o.type === "text" || o.type === "abbrev") && o.heading && o.heading.trim());
       html += `<div class="${tag} toc-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
-        <span class="block-tag type-toc" data-action="blk-collapse" data-idx="${i}">Table of Contents</span>
+        <span class="block-tag type-toc" data-idx="${i}">Table of Contents</span>
         <div class="block-controls">
           ${collapseBtn}
           <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
@@ -2444,7 +2467,7 @@ function render(){
       // the toggle back off) -- this only affects where it renders.
       if(d.showAbbrevInOverview) return;
       html += `<div class="${tag} abbrev-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
-        <span class="block-tag type-abbrev" data-action="blk-collapse" data-idx="${i}">Abbreviations</span>
+        <span class="block-tag type-abbrev" data-idx="${i}">Abbreviations</span>
         <div class="block-controls">
           ${collapseBtn}
           <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
@@ -2461,7 +2484,7 @@ function render(){
     }
     if(blk.type === "gallery"){
       html += `<div class="${tag} gallery-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
-        <span class="block-tag type-gallery" data-action="blk-collapse" data-idx="${i}">Photo Block</span>
+        <span class="block-tag type-gallery" data-idx="${i}">Photo Block</span>
         <div class="block-controls">
           ${collapseBtn}
           <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
@@ -2486,7 +2509,7 @@ function render(){
     if(blk.type === "table"){
       const rows = blk.rows || [];
       html += `<div class="${tag} steps-table-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
-        <span class="block-tag type-table" data-action="blk-collapse" data-idx="${i}">Step-by-Step Table</span>
+        <span class="block-tag type-table" data-idx="${i}">Step-by-Step Table</span>
         <div class="block-controls">
           ${collapseBtn}
           <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
@@ -2503,7 +2526,7 @@ function render(){
     }
     if(blk.type === "chart"){
       html += `<div class="${tag} chart-block${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
-        <span class="block-tag type-chart" data-action="blk-collapse" data-idx="${i}">Chart</span>
+        <span class="block-tag type-chart" data-idx="${i}">Chart</span>
         <div class="block-controls">
           ${collapseBtn}
           <button data-action="blk-up" data-idx="${i}" title="Move up">↑</button>
@@ -2550,7 +2573,7 @@ function render(){
         <div class="inline-resize-handle" data-id="${img.id}" title="Drag to resize — text reflows live"></div>
       </div>`).join("");
     html += `<div class="${tag}${isCollapsed ? ' collapsed' : ''}" data-idx="${i}" id="block-${blk.id}">
-      <span class="block-tag type-${blk.type}"${blk.type === "section" ? "" : ` data-action="blk-collapse" data-idx="${i}"`}>${blk.type === "section" ? "Pattern Section" : "Text Block"}</span>
+      <span class="block-tag type-${blk.type}" data-idx="${i}">${blk.type === "section" ? "Pattern Section" : "Text Block"}</span>
       <div class="block-controls">
         ${collapseBtn}
         <button data-action="blk-photo" data-idx="${i}" title="Add progress photo">🖼️</button>
@@ -2951,11 +2974,6 @@ function wireContentEvents(){
   });
   document.querySelectorAll('[data-action="blk-up"]').forEach(b => b.onclick = () => moveBlock(+b.dataset.idx, -1));
   document.querySelectorAll('[data-action="blk-down"]').forEach(b => b.onclick = () => moveBlock(+b.dataset.idx, 1));
-  document.querySelectorAll('[data-action="blk-collapse"]').forEach(b => b.onclick = () => {
-    const idx = +b.dataset.idx;
-    if(collapsedBlocks.has(idx)) collapsedBlocks.delete(idx); else collapsedBlocks.add(idx);
-    render(); reflowPageBreaks();
-  });
 
   const addLinkBtn = document.getElementById("addLinkBtn");
   if(addLinkBtn) addLinkBtn.onclick = () => { state.content.footer.links.push("New Link"); render(); markDirty(); };
