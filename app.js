@@ -226,7 +226,7 @@ function ensureDefaults(){
     boxStyle:"card", sectionStyle:"plain", infoCardBg:"#faf4ef", sectionBg:"#ffffff",
     footerBg:"#faf4ef", pageSize:"letter", showGuides:true, heroPattern:"none", heroMode:"cover",
     heroBgMode:"color", overviewMode:"full", overviewTitleStyle:"sticker", craft:"both",
-    bodySize:15, bodyAlign:"left", showAbbrevInOverview:false, abbrevMatchInfoStyle:false
+    bodySize:15, bodyAlign:"left", showAbbrevInOverview:true, abbrevMatchInfoStyle:false
   };
   Object.keys(defs).forEach(k => { if(d[k] === undefined) d[k] = defs[k]; });
   if(!state.images) state.images = [];
