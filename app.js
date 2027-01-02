@@ -4642,6 +4642,21 @@ function flashNewGuideRow(blkIdx){
     setTimeout(() => row.classList.remove("guide-row-added-flash"), 1200);
   }, 0);
 }
+// Same scroll-into-view + flash feedback as flashNewGuideRow above, for the
+// "info" step's pattern-spec rows -- "+ Add another spec" had no visible
+// response at all once the list grew past the visible modal height: the
+// new row rendered correctly but, sitting below the fold with no scroll or
+// highlight, looked exactly like the click did nothing.
+function flashNewGuideInfoRow(infoIdx){
+  setTimeout(() => {
+    const anchor = document.querySelector(`[data-info-rm="${infoIdx}"]`);
+    const row = anchor && anchor.closest(".guide-info-row");
+    if(!row) return;
+    row.scrollIntoView({block:"center", behavior:"smooth"});
+    row.classList.add("guide-row-added-flash");
+    setTimeout(() => row.classList.remove("guide-row-added-flash"), 1200);
+  }, 0);
+}
 function renderGuideStep(){
   const box = document.getElementById("guideBox");
   // Preserve scroll position across the innerHTML rebuild below -- every
@@ -4994,7 +5009,7 @@ function renderGuideStep(){
   // staged in guideState) since they're arrays of arbitrary length — same
   // pattern as editing them in the Content tab, just surfaced in the guide.
   box.querySelectorAll('[data-info-label]').forEach(inp => {
-    inp.oninput = e => { state.content.info[+e.target.dataset.infoLabel].label = e.target.value; markDirty(); };
+    inp.oninput = e => { state.content.info[+e.target.dataset.infoLabel].label = e.target.value; markDirty(); render(); };
   });
   box.querySelectorAll('[data-info-select]').forEach(sel => {
     sel.onchange = e => {
@@ -5009,11 +5024,11 @@ function renderGuideStep(){
         customInput.style.display = "none";
         state.content.info[idx].label = e.target.value;
       }
-      markDirty();
+      markDirty(); render();
     };
   });
   box.querySelectorAll('[data-info-value]').forEach(inp => {
-    inp.oninput = e => { state.content.info[+e.target.dataset.infoValue].value = e.target.value; markDirty(); };
+    inp.oninput = e => { state.content.info[+e.target.dataset.infoValue].value = e.target.value; markDirty(); render(); };
   });
   const addInfoBtn = document.getElementById("guideAddInfo");
   if(addInfoBtn) addInfoBtn.onclick = () => {
@@ -5022,12 +5037,14 @@ function renderGuideStep(){
     const used = state.content.info.map(i => i.label);
     const next = GUIDE_INFO_LABELS.find(l => !used.includes(l)) || "Custom";
     state.content.info.push({label: next, value: "", _htmlValue:true});
+    markDirty(); render();
     renderGuideStep();
+    flashNewGuideInfoRow(state.content.info.length - 1);
   };
   box.querySelectorAll('[data-info-rm]').forEach(btn => {
     btn.onclick = () => {
       state.content.info.splice(+btn.dataset.infoRm, 1);
-      markDirty();
+      markDirty(); render();
       renderGuideStep();
     };
   });
@@ -5052,7 +5069,7 @@ function renderGuideStep(){
   });
 
   box.querySelectorAll('[data-sec-heading]').forEach(inp => {
-    inp.oninput = e => { state.content.blocks[+e.target.dataset.secHeading].heading = e.target.value; markDirty(); };
+    inp.oninput = e => { state.content.blocks[+e.target.dataset.secHeading].heading = e.target.value; markDirty(); render(); };
   });
   box.querySelectorAll('[data-sec-chart-upload]').forEach(btn => {
     btn.onclick = () => {
@@ -5073,11 +5090,11 @@ function renderGuideStep(){
         customInput.style.display = "none";
         state.content.blocks[idx].heading = e.target.value;
       }
-      markDirty();
+      markDirty(); render();
     };
   });
   box.querySelectorAll('[data-sec-body]').forEach(inp => {
-    inp.oninput = e => { state.content.blocks[+e.target.dataset.secBody].body = sanitizeInlineHtml(e.target.innerHTML); markDirty(); };
+    inp.oninput = e => { state.content.blocks[+e.target.dataset.secBody].body = sanitizeInlineHtml(e.target.innerHTML); markDirty(); render(); };
     inp.addEventListener("paste", (e) => {
       e.preventDefault();
       const html = e.clipboardData.getData("text/html");
