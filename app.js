@@ -252,6 +252,21 @@ function ensureDefaults(){
     if(blk.type === "section" || blk.type === "text") migrateBodyToHtml(blk);
   });
   (state.content.info || []).forEach(migrateInfoValueToHtml);
+  // The now-removed "Lazy" wizard slider used to tag every block it
+  // auto-generated (TOC, Abbreviations, a Care Instructions text block)
+  // with fromGuide:true, and finishGuide() used to strip+regenerate
+  // every fromGuide-tagged block on each wizard run (the idempotent-
+  // regeneration pattern -- see guide-wizard-patterns.md). Now that the
+  // generator is gone, that strip would just silently DELETE any such
+  // block a user already has -- with nothing left to replace it -- the
+  // next time they run the wizard for ANY reason (tweaking the title,
+  // the palette, anything). Graduate any surviving fromGuide-tagged
+  // content block into normal, permanent content by dropping the flag
+  // here, once, on load -- this is a one-way migration (no corresponding
+  // feature to ever regenerate these from again), matching the same
+  // "run on every load, safe because it's idempotent" pattern as the
+  // body-to-HTML migration above.
+  state.content.blocks.forEach(blk => { if(blk.fromGuide) delete blk.fromGuide; });
   // Retroactive contrast fix for patterns saved before this check existed
   // (or whose heroBg was changed through a path that predates the
   // auto-flip on the color picker below) — below a 3:1 ratio the text is
@@ -4518,8 +4533,17 @@ function finishGuide(){
   // because the code below only ever pushes new ones, never removes old
   // ones). Strip anything tagged fromGuide from an earlier run first;
   // anything the user placed by hand (untagged) is left alone.
+  // NOTE: only state.images (stickers) still needs this — content.blocks
+  // no longer does. The "Lazy" slider (removed) used to tag TOC/
+  // Abbreviations/Care-Instructions blocks fromGuide and relied on this
+  // same strip-then-regenerate pattern; now that the generator is gone,
+  // stripping would delete that content with nothing to replace it.
+  // ensureDefaults() migrates the stale fromGuide flag off of any
+  // surviving content block on load instead (see its own comment), so by
+  // the time this function runs no content block should carry the flag
+  // at all — don't re-add a blocks.filter(!fromGuide) line here unless a
+  // new block-generating wizard feature is added alongside it.
   if(state.images) state.images = state.images.filter(img => !img.fromGuide);
-  state.content.blocks = state.content.blocks.filter(b => !b.fromGuide);
 
   // --- Zany: decorative intensity. "It feels weird that zany just
   // throws stickers around -- can it instead choose more crazy options
