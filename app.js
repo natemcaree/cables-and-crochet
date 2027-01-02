@@ -1867,6 +1867,28 @@ function toggleListPrefix(blk, makeNumbered){
 // Top-level so both the normal Content-tab chart dropzone AND the Guide
 // wizard's section row (which has its own "add chart" button) can share
 // one upload path instead of duplicating the FileReader logic.
+// Shared with the main Content tab's gallery dropzone AND the Guide wizard's
+// "+ Add a Gallery section" row — same extract-to-top-level-function pattern
+// as attachInlinePhoto/setChartImageGlobal above, so neither caller needs its
+// own copy of the FileReader/state-push logic.
+function addFilesToGalleryGlobal(blkIdx, files, onDone){
+  const blk = state.content.blocks[blkIdx];
+  if(!blk || blk.type !== "gallery" || !files || !files.length) return;
+  let pending = files.length;
+  [...files].forEach(file => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      blk.images.push({id: mkId(), src: reader.result});
+      pending--;
+      if(pending === 0){
+        reflowPageBreaks();
+        markDirty();
+        if(onDone) onDone();
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+}
 function setChartImageGlobal(blkIdx, file, onDone){
   const blk = state.content.blocks[blkIdx];
   if(!blk || blk.type !== "chart" || !file) return;
@@ -2998,20 +3020,11 @@ function wireContentEvents(){
   const addLinkBtn = document.getElementById("addLinkBtn");
   if(addLinkBtn) addLinkBtn.onclick = () => { state.content.footer.links.push("New Link"); render(); markDirty(); };
 
-  // gallery (photo block) wiring
+  // gallery (photo block) wiring — thin wrapper, mirrors setChartImage's own
+  // delegate-to-the-global-version pattern, so the Guide wizard's gallery
+  // row and this dropzone both go through addFilesToGalleryGlobal.
   function addFilesToGallery(blkIdx, files){
-    const blk = state.content.blocks[blkIdx];
-    if(!blk || blk.type !== "gallery") return;
-    let pending = files.length;
-    [...files].forEach(file => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        blk.images.push({id: mkId(), src: reader.result});
-        pending--;
-        if(pending === 0) reflowPageBreaks();
-      };
-      reader.readAsDataURL(file);
-    });
+    addFilesToGalleryGlobal(blkIdx, files, () => render());
   }
   function setChartImage(blkIdx, file){
     setChartImageGlobal(blkIdx, file);
@@ -4757,7 +4770,7 @@ function renderGuideStep(){
     // at all, even though the block was correctly added to state and
     // showed up fine on the main canvas).
     const guideItems = (state.content.blocks || []).map((b, i) => ({b, i})).filter(o => {
-      return o.b.type === "section" || o.b.type === "text" || o.b.type === "table";
+      return o.b.type === "section" || o.b.type === "text" || o.b.type === "table" || o.b.type === "gallery" || o.b.type === "toc";
     });
     const rows = guideItems.map(({b: blk, i: idx}, si) => {
       const isFirst = si === 0, isLast = si === guideItems.length - 1;
@@ -4789,6 +4802,36 @@ function renderGuideStep(){
           ${renderStepsTableRowsHtml(blk, idx)}
         </div>`;
       }
+      if(blk.type === "toc"){
+        return `
+        <div class="guide-media-row guide-media-row-toc">
+          <span class="gmr-icon">📑</span>
+          <input class="guide-input gmr-heading-input" data-sec-heading="${idx}" value="${escapeHtml(blk.heading || "Table of Contents")}">
+          <span class="hint" style="margin-left:8px;">Auto-fills from your section headings — nothing else to set here.</span>
+          ${reorderHtml}
+          <button class="gmr-rm" data-media-rm="${idx}" title="Remove">✕</button>
+        </div>`;
+      }
+      if(blk.type === "gallery"){
+        const imgs = blk.images || [];
+        return `
+        <div class="guide-media-row guide-media-row-gallery">
+          <div class="gmr-table-head">
+            <span class="gmr-icon">🖼️</span>
+            <input class="guide-input gmr-heading-input" data-sec-heading="${idx}" value="${escapeHtml(blk.heading || "Photos")}">
+            ${reorderHtml}
+            <button class="gmr-rm" data-media-rm="${idx}" title="Remove">✕</button>
+          </div>
+          ${imgs.length ? `<div class="guide-photo-thumbs">
+            ${imgs.map(img => `
+              <div class="guide-photo-thumb">
+                <img src="${img.src}">
+                <button class="guide-photo-thumb-rm" data-sec-gallery-photo-rm="${idx}" data-photo-id="${img.id}" title="Remove photo">✕</button>
+              </div>`).join("")}
+          </div>` : ""}
+          <button class="guide-media-btn" data-sec-gallery-upload="${idx}" type="button">${imgs.length ? "+ Add another photo" : "+ Upload photos"}</button>
+        </div>`;
+      }
       const isCustom = !GUIDE_SECTION_HEADINGS.includes(blk.heading);
       // A section's attached photos are any inline image anchored to this
       // block's id (state.images, mode:"inline" — same mechanism as the
@@ -4809,6 +4852,7 @@ function renderGuideStep(){
           ${sectionPhotos.map(img => `
             <div class="guide-photo-thumb">
               <img src="${img.src}">
+              <button class="guide-photo-thumb-edit" data-sec-photo-edit="${img.id}" title="Edit photo">✎</button>
               <button class="guide-photo-thumb-rm" data-sec-photo-rm="${img.id}" title="Remove photo">✕</button>
             </div>`).join("")}
         </div>` : "";
@@ -4828,6 +4872,7 @@ function renderGuideStep(){
         <div class="guide-section-media-row">
           <button class="guide-media-btn" data-sec-bullets="${idx}" type="button" title="Toggle bullet list">• Bullets</button>
           <button class="guide-media-btn" data-sec-numbers="${idx}" type="button" title="Toggle numbered list">1. Numbers</button>
+          <button class="guide-media-btn" data-sec-style="${idx}" type="button" title="Font, size and color for this section">🎨 Style</button>
           <button class="guide-media-btn" data-sec-photo="${idx}" type="button">📷 ${sectionPhotos.length ? `Add another photo` : "Add photo"}</button>
         </div>
       </div>`;
@@ -4840,6 +4885,8 @@ function renderGuideStep(){
       <div class="guide-add-row-group">
         <div class="guide-add-row" id="guideAddSection">+ Add a section</div>
         <div class="guide-add-row" id="guideAddTableSection">📋 + Add a Table section</div>
+        <div class="guide-add-row" id="guideAddGallerySection">🖼️ + Add a Gallery section</div>
+        <div class="guide-add-row" id="guideAddTocSection">📑 + Add a Table of Contents</div>
       </div>`;
   } else if(key === "done"){
     body = `
@@ -5058,6 +5105,54 @@ function renderGuideStep(){
     renderGuideStep();
     flashNewGuideRow(newIdx);
   };
+  // Same direct-addBlock pattern as the table button above — a gallery/TOC
+  // block already has its own editable heading, no wrapper section needed.
+  const addGallerySectionBtn = document.getElementById("guideAddGallerySection");
+  if(addGallerySectionBtn) addGallerySectionBtn.onclick = () => {
+    addBlock("gallery");
+    const newIdx = state.content.blocks.length - 1;
+    markDirty();
+    renderGuideStep();
+    flashNewGuideRow(newIdx);
+  };
+  const addTocSectionBtn = document.getElementById("guideAddTocSection");
+  if(addTocSectionBtn) addTocSectionBtn.onclick = () => {
+    addBlock("toc");
+    const newIdx = state.content.blocks.length - 1;
+    markDirty();
+    renderGuideStep();
+    flashNewGuideRow(newIdx);
+  };
+  // Per-section "🎨 Style" button — reuses the exact same font/size/color/
+  // list-formatting popover the Content tab's block-controls use, so the
+  // wizard doesn't need its own separate styling UI (see
+  // openBlockStylePanel's own doc comment for what it covers).
+  box.querySelectorAll('[data-sec-style]').forEach(btn => {
+    btn.onclick = () => openBlockStylePanel(btn, +btn.dataset.secStyle);
+  });
+  // Photo "✎ Edit" buttons (both the per-section inline-photo thumbnails
+  // and the gallery block's thumbnails) open the real Photo Editor modal —
+  // same crop/rotate/frame/caption/shape/background-removal tools as the
+  // Images tab, reused directly rather than building a cut-down version
+  // for the wizard.
+  box.querySelectorAll('[data-sec-photo-edit]').forEach(btn => {
+    btn.onclick = () => openPhotoEditor(btn.dataset.secPhotoEdit);
+  });
+  box.querySelectorAll('[data-sec-gallery-upload]').forEach(btn => {
+    btn.onclick = () => {
+      const blkIdx = +btn.dataset.secGalleryUpload;
+      pickImageFile((files) => addFilesToGalleryGlobal(blkIdx, files, renderGuideStep), true);
+    };
+  });
+  box.querySelectorAll('[data-sec-gallery-photo-rm]').forEach(btn => {
+    btn.onclick = () => {
+      const blk = state.content.blocks[+btn.dataset.secGalleryPhotoRm];
+      if(!blk || !blk.images) return;
+      blk.images = blk.images.filter(img => img.id !== btn.dataset.photoId);
+      markDirty(); reflowPageBreaks();
+      renderGuideStep();
+    };
+  });
   box.querySelectorAll('[data-media-rm]').forEach(btn => {
     btn.onclick = () => {
       state.content.blocks.splice(+btn.dataset.mediaRm, 1);
