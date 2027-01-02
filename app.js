@@ -5223,6 +5223,42 @@ function renderGuideStep(){
 }
 
 document.getElementById("btnGuideMe").onclick = openGuide;
+
+// Safety net for repagination on iPad/mobile: reflowPageBreaks() only runs
+// on a content field's own "blur" event (see wireContentEvents' per-field
+// listener) -- reliable for a real click/tap on another field, but some
+// iOS Safari versions don't fire blur when the on-screen keyboard is
+// dismissed via ITS OWN hide button rather than by tapping a different
+// element on the page. This catches the narrower, still-useful case of
+// tapping elsewhere ON THE PAGE (blank canvas background, another field,
+// a button) while a content field is focused -- NOT the keyboard's own
+// hide button, which has no page-level event to hook at all.
+// Deliberately "click" in the BUBBLE phase, not "pointerdown"/capture:
+// an earlier version used a capturing pointerdown, which ran BEFORE the
+// clicked element's own click handler and, since blur()'s reflow triggers
+// a full synchronous render() that rebuilds every canvas button, the
+// original click target was destroyed mid-gesture -- browsers cancel click
+// synthesis entirely once its mousedown target is detached, so clicking
+// e.g. a block's own "🎨 Style" button right after typing silently did
+// nothing. Listening on "click" in the bubble phase instead means the
+// clicked element's OWN handler (if any) has already fully run by the
+// time this fires, so there's nothing left to destroy out from under it.
+document.addEventListener("click", (e) => {
+  const active = document.activeElement;
+  if(!active || active === document.body) return;
+  if(!active.hasAttribute || !active.hasAttribute("data-bind")) return;
+  if(!active.getAttribute("data-bind").startsWith("content.blocks.")) return;
+  if(active === e.target || active.contains(e.target)) return;
+  // The floating selection toolbar's Bold/Italic/size/font controls rely on
+  // the text Selection still being intact when THEIR OWN mousedown handler
+  // runs (they call e.preventDefault() on mousedown specifically to stop
+  // the field from blurring first) -- by "click" time they've already
+  // applied their change, so this exclusion mostly guards against a
+  // redundant/no-op blur rather than breaking anything, but skip it anyway
+  // for clarity and to leave that control's own focus handling untouched.
+  if(e.target.closest(".sel-toolbar")) return;
+  active.blur();
+}, false);
 document.getElementById("guideOverlay").addEventListener("click", (e) => {
   if(e.target.id === "guideOverlay") closeGuide();
 });
