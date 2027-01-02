@@ -249,6 +249,7 @@ function ensureDefaults(){
   state.content.blocks.forEach(blk => {
     if(blk.type === "section" || blk.type === "text") migrateBodyToHtml(blk);
   });
+  (state.content.info || []).forEach(migrateInfoValueToHtml);
   // Retroactive contrast fix for patterns saved before this check existed
   // (or whose heroBg was changed through a path that predates the
   // auto-flip on the color picker below) — below a 3:1 ratio the text is
@@ -469,6 +470,20 @@ function migrateBodyToHtml(blk){
   if(blk._htmlBody) return;
   blk.body = escapeHtml(blk.body || "").replace(/\n/g, "<br>");
   blk._htmlBody = true;
+}
+// Same one-time plain-text -> limited-inline-HTML migration as
+// migrateBodyToHtml() above, applied to an info-box item's value --
+// "I want the same font editing and feature from the section editing
+// in the info section" needed the .val field to become a real
+// data-bind-html field (see renderContentTab()'s infoWrapHtml/overviewHtml),
+// which in turn needs every EXISTING saved value escaped+migrated
+// exactly once so a literal "<"/"&" a user already typed keeps
+// rendering as plain text instead of being misread as a tag the
+// instant this field starts being treated as HTML.
+function migrateInfoValueToHtml(item){
+  if(item._htmlValue) return;
+  item.value = escapeHtml(item.value || "").replace(/\n/g, "<br>");
+  item._htmlValue = true;
 }
 // Shared helper for every "upload a photo" entry point in the app. A
 // detached <input type="file"> (created but never added to the page)
@@ -1415,7 +1430,7 @@ function wireSidebar(){
         render(); markDirty(); renderSidebar();
       };
     }
-    el("btnAddInfo").onclick = () => { state.content.info.push({label:"New Field", value:"…"}); render(); markDirty(); };
+    el("btnAddInfo").onclick = () => { state.content.info.push({label:"New Field", value:"…", _htmlValue:true}); render(); markDirty(); };
     el("btnAddText").onclick = () => { addBlock("text"); };
     el("btnAddSection").onclick = (e) => { openSectionTypePopover(e.currentTarget); };
     el("btnAddGallery").onclick = () => { addBlock("gallery"); };
@@ -2118,10 +2133,23 @@ function applyDesign(){
   }
 
   const infoWrap = document.getElementById("infoWrap");
-  if(infoWrap){ infoWrap.className = "info-wrap style-" + d.boxStyle; infoWrap.style.background = d.infoCardBg; }
+  // "box background button doesn't seem to change much" -- confirmed bug:
+  // this only ever set the WRAPPER's own background, which is only
+  // visible in the thin gaps BETWEEN boxes (display:flex;gap:22px) --
+  // each individual .info-item has its OWN hardcoded background color
+  // per style (card: #fff, colorful: per-item rainbow, etc.), completely
+  // independent of this. Set a CSS custom property instead, inherited
+  // down to every .info-item -- the styles where a plain/neutral
+  // background actually makes sense (card/flat/outline/dashed) now
+  // reference var(--info-bg, ...) instead of a hardcoded color (see
+  // app.css). Left colorful/tag/pills alone -- those have deliberate
+  // multi-color/accent-based treatments a single background color
+  // would stomp on, and minimal/split/numbered are borderless full-
+  // width divider rows with no real "box" to color in the first place.
+  if(infoWrap){ infoWrap.className = "info-wrap style-" + d.boxStyle; infoWrap.style.background = ""; infoWrap.style.setProperty("--info-bg", d.infoCardBg); }
 
   const overviewGrid = document.getElementById("overviewGrid");
-  if(overviewGrid){ overviewGrid.className = "overview-grid info-wrap style-" + d.boxStyle; overviewGrid.style.background = ""; }
+  if(overviewGrid){ overviewGrid.className = "overview-grid info-wrap style-" + d.boxStyle; overviewGrid.style.background = ""; overviewGrid.style.setProperty("--info-bg", d.infoCardBg); }
 
 
   document.querySelectorAll(".content-block").forEach(b => {
@@ -2253,7 +2281,7 @@ function render(){
       <div class="overview-card info-item" data-idx="${i}"${item.widthPx ? ` style="flex-basis:${item.widthPx}px;width:${item.widthPx}px;"` : ""}>
         <button class="rm" data-action="rm-info" data-idx="${i}">✕</button>
         <label class="overview-card-label" contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
-        <div class="overview-card-value val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
+        <div class="overview-card-value val body-text" contenteditable="true" data-bind="content.info.${i}.value" data-bind-html="true">${item.value || ""}</div>
         <div class="info-resize-handle" data-info-resize="${i}" title="Drag to resize"></div>
       </div>`).join("")}
     </div>
@@ -2264,7 +2292,7 @@ function render(){
     <div class="info-item" data-idx="${i}"${item.widthPx ? ` style="flex-basis:${item.widthPx}px;width:${item.widthPx}px;"` : ""}>
       <button class="rm" data-action="rm-info" data-idx="${i}">✕</button>
       <label contenteditable="true" data-bind="content.info.${i}.label">${escapeHtml(item.label)}</label>
-      <div class="val" contenteditable="true" data-bind="content.info.${i}.value">${escapeHtml(item.value)}</div>
+      <div class="val body-text" contenteditable="true" data-bind="content.info.${i}.value" data-bind-html="true">${item.value || ""}</div>
       <div class="info-resize-handle" data-info-resize="${i}" title="Drag to resize"></div>
     </div>`).join("")}
     </div><div class="add-info-row"><button class="btn" id="addInfoBtn">+ Add info field</button></div>`;
@@ -2682,7 +2710,7 @@ function wireContentEvents(){
   });
 
   const addInfoBtn = document.getElementById("addInfoBtn");
-  if(addInfoBtn) addInfoBtn.onclick = () => { state.content.info.push({label:"New Field", value:"…"}); reflowPageBreaks(); };
+  if(addInfoBtn) addInfoBtn.onclick = () => { state.content.info.push({label:"New Field", value:"…", _htmlValue:true}); reflowPageBreaks(); };
 
   // "Maybe even letting the user resize the box the[m]selves" -- drags
   // an info-item's own flex-basis/width directly (the OTHER half of this
@@ -3886,6 +3914,15 @@ function renderImages(){
       document.querySelectorAll(".imgbar-overflow").forEach(b => b.classList.remove("show"));
       wrap.classList.add("selected");
       imgbar.classList.add("show");
+      // "when I click on an item, it would be nice for the edit sidebar
+      // to go to the editing of that item's class type" -- the same
+      // auto-jump-to-the-right-tab behavior the main focusin listener
+      // already does for section/text blocks (switchTab("content")),
+      // extended here to photos/stickers. Only switches the SIDEBAR
+      // (renderSidebar(), not a full canvas render()) so it doesn't
+      // disrupt the startDrag() call right below this.
+      if(currentTab !== "images"){ switchTab("images"); }
+      else renderSidebar();
       // Clicking inside the caption still selects the photo (so its move/
       // rotate handles — hidden unless selected — become visible/usable)
       // but must NOT also start dragging the whole photo, or typing/
@@ -4803,7 +4840,7 @@ function renderGuideStep(){
     // a generic "New Spec" placeholder the user has to overwrite anyway.
     const used = state.content.info.map(i => i.label);
     const next = GUIDE_INFO_LABELS.find(l => !used.includes(l)) || "Custom";
-    state.content.info.push({label: next, value: ""});
+    state.content.info.push({label: next, value: "", _htmlValue:true});
     renderGuideStep();
   };
   box.querySelectorAll('[data-info-rm]').forEach(btn => {

@@ -631,11 +631,11 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
   display:flex;flex-wrap:wrap;
   border-top:1px solid #eee;border-bottom:1px solid #eee;padding:0;
 }
-.info-wrap.style-flat .info-item{padding:18px 24px;border-right:1px solid #eee;border-bottom:1px solid #eee;flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;}
+.info-wrap.style-flat .info-item{padding:18px 24px;border-right:1px solid #eee;border-bottom:1px solid #eee;flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;background:var(--info-bg,transparent);}
 
 .info-wrap.style-card{display:flex;flex-wrap:wrap;gap:22px;}
 .info-wrap.style-card .info-item{
-  background:#fff;border:2px solid #1c1c22;border-radius:14px;padding:16px 18px;
+  background:var(--info-bg,#fff);border:2px solid #1c1c22;border-radius:14px;padding:16px 18px;
   position:relative;
   box-shadow:6px 6px 0 var(--accent,#a9644a);
   flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;
@@ -663,7 +663,7 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
 }
 
 .info-wrap.style-outline{display:flex;flex-wrap:wrap;gap:14px;}
-.info-wrap.style-outline .info-item{border:2px solid var(--accent,#333);border-radius:10px;padding:12px 16px;background:transparent;flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;}
+.info-wrap.style-outline .info-item{border:2px solid var(--accent,#333);border-radius:10px;padding:12px 16px;background:var(--info-bg,transparent);flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;}
 
 .info-wrap.style-colorful{display:flex;flex-wrap:wrap;gap:14px;}
 .info-wrap.style-colorful .info-item{border-radius:12px;padding:14px 18px;color:#2a2a2a;flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;}
@@ -675,10 +675,10 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
 .info-wrap.style-colorful .info-item:nth-child(6n+6){background:#e3f7f3;}
 
 .info-wrap.style-dashed{display:flex;flex-wrap:wrap;gap:14px;}
-.info-wrap.style-dashed .info-item{border:2px dashed var(--accent,#333);border-radius:10px;padding:12px 16px;background:transparent;flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;}
+.info-wrap.style-dashed .info-item{border:2px dashed var(--accent,#333);border-radius:10px;padding:12px 16px;background:var(--info-bg,transparent);flex:0 1 auto;min-width:150px;max-width:100%;box-sizing:border-box;}
 
 .info-wrap.style-split{display:flex;flex-direction:column;gap:10px;}
-.info-wrap.style-split .info-item{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border-bottom:1px solid #eee;padding-bottom:8px;}
+.info-wrap.style-split .info-item{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border-bottom:1px solid #eee;padding-bottom:8px;background:var(--info-bg,transparent);}
 .info-wrap.style-split .info-item label{margin:0;white-space:nowrap;}
 .info-wrap.style-split .info-item .val{text-align:right;}
 
@@ -795,7 +795,19 @@ body.placement-mode, body.placement-mode *{cursor:crosshair !important;}
   background:#1c1c22;border-radius:9px;padding:5px;box-shadow:0 8px 24px rgba(0,0,0,.35);
   transform:translateY(-2px);
 }
-.content-block:hover .block-controls,
+/* "it makes me click the blue edit button twice when I go to a new
+   section" -- mobile Safari's documented :hover-eats-the-first-tap
+   quirk (the established pattern elsewhere in this file): a FIRST tap
+   on any element styled with an unconditional :hover rule only
+   simulates the hover state, a SECOND tap on the now-hovering element
+   is what actually registers as a click. Gating the HOVER half to real
+   hover-capable pointers only fixes this for touch -- :focus-within
+   (focusing the block's own heading/body text, the natural first step
+   before editing it anyway) is untouched and already works correctly
+   on touch, since focus doesn't have this two-tap quirk. */
+@media (hover:hover) and (pointer:fine){
+  .content-block:hover .block-controls{opacity:1;transform:translateY(0);}
+}
 .content-block:focus-within .block-controls{opacity:1;transform:translateY(0);}
 .block-controls button{
   position:relative;min-width:32px;height:32px;padding:0 8px;border-radius:7px;font-size:15px;
