@@ -874,6 +874,26 @@ function switchTab(tab){
 // requiring a separate click on the floating "Edit" button/popover.
 let focusedContentBlockIdx = null;
 document.addEventListener("focusin", (e) => {
+  // "Can you make elements on the overview clickable" -- info-box
+  // fields (content.info.N.*) don't bind to a content-blocks index the
+  // way sections/text do, and their actual editing controls (box
+  // style, background color) live in the Style tab's "Info Box Style"
+  // group, not Content -- so this needs its own branch rather than
+  // reusing the content.blocks regex below. Also force-expands that
+  // group (every sidebar group starts collapsed by default -- same
+  // discoverability issue as the "Overview Page" group for the
+  // abbreviations-in-overview toggle), or jumping there would land on
+  // a tab with nothing visibly different.
+  const infoEl = e.target.closest(".val, label");
+  if(infoEl && infoEl.closest(".info-item")){
+    const bind = infoEl.getAttribute("data-bind") || "";
+    if(/^content\.info\.\d+\./.test(bind)){
+      collapsedGroups.delete("Info Box Style");
+      if(currentTab !== "style") switchTab("style");
+      else renderSidebar();
+      return;
+    }
+  }
   const el = e.target.closest(".body-text, .block-heading");
   if(!el) return;
   const bind = el.getAttribute("data-bind") || "";
